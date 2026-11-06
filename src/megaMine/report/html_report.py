@@ -673,6 +673,7 @@ def _build_normalization(rows_all, max_rows):
     except Exception as e:
         _pa = _subsection("Cancer Confidence", _skip(str(e)))
 
+    _pa = _pa if "_pa" in dir() else ""
     try:
         cc2 = _safe_col(rows_all, "canonical_cancer_type")
         if cc2:
@@ -688,6 +689,8 @@ def _build_normalization(rows_all, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Canonical Types", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     try:
@@ -759,6 +762,8 @@ def _build_resistance(rows_all, rows_ver, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Resistance by Drug", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     return _section("Resistance Interpretation", "".join(parts), "resistance")
@@ -796,6 +801,8 @@ def _build_evidence(rows_all, rows_ver, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Confidence", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     try:
@@ -839,6 +846,8 @@ def _build_evidence(rows_all, rows_ver, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Top Drugs", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     try:
