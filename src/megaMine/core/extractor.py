@@ -1492,7 +1492,7 @@ def build_rows_for_pmid(pmid: str, meta: Dict, fb: Dict,
                 for ex, kind in exons:
                     add_row(g, d, f"exon {ex} {kind}", kind, "", "", "", "DNA", "Abstract", et_fallback, sent_fallback)
                 for fusion_genes, partners in fusions:
-                    if g in partners or (not fusion_genes and g in partners):
+                    if g in partners and (_fusion_near_gene(g, sent_fallback or "") or (fusion_genes and fusion_genes.lower() in (sent_fallback or "").lower())):
                         add_row(
                             g, d,
                             (f"{fusion_genes} fusion" if fusion_genes else f"{g} fusion"),

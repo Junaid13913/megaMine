@@ -293,7 +293,8 @@ def summarize_trials(trials: List[Dict]) -> Dict:
         "n_completed":                 n_completed,
         "highest_phase":               highest_phase,
         "has_failed_trial":            "yes" if n_failed > 0 else "no",
-        "negative_clinical_signal":    "yes" if n_failed > 0 else "no",
+        "negative_clinical_signal":    "yes" if (n_failed >= 3 and n_failed / max(len(trials), 1) >= 0.25) else "no",
+        "terminated_share":            round(n_failed / max(len(trials), 1), 3),
         "top_trial_nct":               top_nct,
         "failed_trial_ids":            "; ".join(failed_ids[:5]),
         "phase_distribution":          phase_dist,
@@ -509,7 +510,7 @@ def run_trials_linkage(
     # Print summary
     print(f"\n   ✅ Linked {len(result_df)} drug-cancer pairs")
     # Use has_terminated_trial (renamed) or fall back to has_failed_trial
-    flag_col = "has_terminated_trial" if "has_terminated_trial" in result_df.columns else "has_failed_trial"
+    flag_col = "negative_clinical_signal" if "negative_clinical_signal" in result_df.columns else ("has_terminated_trial" if "has_terminated_trial" in result_df.columns else "has_failed_trial")
     if flag_col in result_df.columns:
         has_failed = result_df[result_df[flag_col] == "yes"]
         print(f"   ⚠️  {len(has_failed)} pairs have negative clinical development signals (terminated/withdrawn trials)")

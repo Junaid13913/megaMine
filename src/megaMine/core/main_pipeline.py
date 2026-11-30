@@ -185,6 +185,8 @@ def run_pipeline(
     try:
         from megaMine.utils.normalizers import normalize_cancer_column
         df = normalize_cancer_column(df, cancer_col="cancer_type")
+        from megaMine.utils.normalizers import add_resistance_context
+        df = add_resistance_context(df)
     except Exception as e:
         print(f"   ⚠️  Cancer normalization error: {e}")
 
@@ -274,7 +276,7 @@ def run_pipeline(
                 contradiction_df = contradiction_df,
                 dry_run          = dry_run_trials,
             )
-            flag_col = "has_terminated_trial" if "has_terminated_trial" in trials_df.columns else "has_failed_trial"
+            flag_col = "negative_clinical_signal" if "negative_clinical_signal" in trials_df.columns else ("has_terminated_trial" if "has_terminated_trial" in trials_df.columns else "has_failed_trial")
             failed = (trials_df[flag_col] == "yes").sum()
             print(f"   ✅ Linked {len(trials_df)} drug-cancer pairs")
             print(f"   ⚠️  {failed} pairs have negative clinical "
