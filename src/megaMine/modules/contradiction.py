@@ -176,6 +176,10 @@ def run_contradiction_detection(
 
     # Use canonical_cancer_type if available
     cancer_col = "canonical_cancer_type" if "canonical_cancer_type" in df.columns else "cancer_type"
+    # Skip rows without a canonical cancer type (rejected labels)
+    df = df[df[cancer_col].fillna("").astype(str).str.strip() != ""]
+    # Skip rows without a canonical cancer type (rejected labels)
+    df = df[df[cancer_col].fillna("").astype(str).str.strip() != ""]
     triplets = df.groupby(
         ["biomarker", "drug_primary", cancer_col]
     )

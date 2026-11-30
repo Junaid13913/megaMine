@@ -483,7 +483,13 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
         return int((df[col].astype(str).str.lower() == str(val).lower()).sum())
 
     n_all      = len(rows_all) if rows_all is not None else 0
-    n_ver      = len(rows_ver) if rows_ver is not None else 0
+    if rows_all is not None and "llm_verified" in rows_all.columns:
+        _ver_mask   = rows_all["llm_verified"].astype(str).str.lower() == "yes"
+        n_ver       = int(_ver_mask.sum())
+        n_ver_pmids = int(rows_all.loc[_ver_mask, "pmid"].nunique()) if "pmid" in rows_all.columns else 0
+    else:
+        n_ver       = len(rows_ver) if rows_ver is not None else 0
+        n_ver_pmids = _v(rows_ver, "pmid")
     canon_col  = _safe_col(rows_all, "canonical_cancer_type", "cancer_type")
     raw_col    = _safe_col(rows_all, "cancer_type")
     n_clean    = int((rows_all[canon_col].fillna("")!="").sum()) if (rows_all is not None and canon_col) else 0
@@ -492,7 +498,7 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
     n_raw      = rows_all[raw_col].nunique() if (rows_all is not None and raw_col) else 0
     n_genes    = _v(rows_ver,"biomarker")
     n_drugs    = _v(rows_ver,"drug_primary")
-    n_pmids    = _v(rows_ver,"pmid")
+    n_pmids    = _v(rows_all,"pmid")
     n_ro       = _v(rows_all,"resistance_observed","yes")
     n_rc       = _v(rows_all,"resistance_context","yes")
     n_re       = _v(rows_all,"resistance_evidence","yes")
@@ -514,6 +520,12 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
         _version = str(run_info.iloc[0].get("version", "megaMine v2.0"))
     n_strict = int((rows_all["canonical_cancer_type"].fillna("")
                     .str.contains("Non-Small Cell", na=False)).sum()) if (rows_all is not None and "canonical_cancer_type" in rows_all.columns) else 0
+    if rows_all is not None and "resistance_evidence" in rows_all.columns:
+        res_txt = (f"Direct resistance evidence was detected in <strong>{n_re:,} rows</strong> "
+                   f"(of which <strong>{_v(rows_ver,'resistance_evidence','yes'):,} verified</strong>).")
+    else:
+        res_txt = (f"Resistance was mentioned in <strong>{n_ro:,} rows</strong>; "
+                   f"direct-evidence refinement was not run for this report.")
     interp = f"""
 <div class="subsection" style="border-left:3px solid #17324d;background:#f8fafc;max-width:100%;">
   <h3 class="subsection-title" id="interp-summary">Interpretation Summary</h3>
@@ -524,10 +536,8 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
   <strong>{n_pmids:,} retrieved publications</strong>.
   After cancer normalization and offline rule-based verification,
   <strong>{n_ver:,} evidence rows</strong> from
-  <strong>{_v(rows_ver,"pmid"):,} unique PMIDs</strong> were retained.
-  Direct resistance evidence was detected in
-  <strong>{n_re:,} extracted rows</strong>
-  (of which <strong>{_v(rows_ver,"resistance_evidence","yes"):,} verified</strong>).
+  <strong>{n_ver_pmids:,} unique PMIDs</strong> passed verification.
+  {res_txt}
   Cancer normalization reduced raw labels to <strong>{n_canon:,} canonical types</strong>.
   Offline verifier confidence threshold: <strong>0.70</strong>.
   Model-assisted verification may improve recall but requires independent benchmarking.
@@ -544,7 +554,7 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
   One publication may generate multiple evidence rows when it contains multiple
   gene&ndash;drug&ndash;alteration&ndash;cancer&ndash;direction combinations.
   Evidence-row counts are <em>not</em> equivalent to publication counts.
-  673 rows &#8800; 673 independent studies.
+  Here, {n_all:,} rows come from {n_pmids:,} publications.
   </p>
 </div>"""
 
@@ -691,6 +701,8 @@ def _build_normalization(rows_all, max_rows):
         _pb = _subsection("Canonical Types", _skip(str(e)))
     _pa = _pa if '_pa' in vars() else ''
     _pb = _pb if '_pb' in vars() else ''
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     try:
@@ -764,6 +776,8 @@ def _build_resistance(rows_all, rows_ver, max_rows):
         _pb = _subsection("Resistance by Drug", _skip(str(e)))
     _pa = _pa if '_pa' in vars() else ''
     _pb = _pb if '_pb' in vars() else ''
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
 
     return _section("Resistance Interpretation", "".join(parts), "resistance")
@@ -801,6 +815,8 @@ def _build_evidence(rows_all, rows_ver, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Confidence", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     _pa = _pa if '_pa' in vars() else ''
     _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
@@ -846,6 +862,8 @@ def _build_evidence(rows_all, rows_ver, max_rows):
             _pb = ""
     except Exception as e:
         _pb = _subsection("Top Drugs", _skip(str(e)))
+    _pa = _pa if '_pa' in vars() else ''
+    _pb = _pb if '_pb' in vars() else ''
     _pa = _pa if '_pa' in vars() else ''
     _pb = _pb if '_pb' in vars() else ''
     parts.append(_pair_plots(_pa, _pb))
@@ -1706,22 +1724,38 @@ def build_html_report(
     def _on(df): return df if (df is not None and len(df) > 0) else None
 
     rows_all  = _on(_safe_load_sheet(xl, "Rows_All",  "Rows"))
+    # ── Column aliases: map report expectations to actual pipeline output ──
+    if rows_all is not None:
+        if "canonical_cancer_type" not in rows_all.columns and "cancer_type" in rows_all.columns:
+            rows_all["canonical_cancer_type"] = rows_all["cancer_type"]
+        if "cancer_confidence" not in rows_all.columns:
+            rows_all["cancer_confidence"] = "high"
+        if "llm_verified" not in rows_all.columns:
+            rows_all["llm_verified"] = "no"
     rows_ver  = _on(_safe_load_sheet(xl, "Rows_Verified"))
+    if rows_ver is None:
+        # fallback: derive the verified subset from llm_verified when no sheet exists
+        if rows_all is not None and "llm_verified" in rows_all.columns:
+            rows_ver = rows_all[rows_all["llm_verified"].astype(str).str.lower() == "yes"].copy()
+        else:
+            rows_ver = rows_all
     prof_all  = _on(_safe_load_sheet(xl, "Temporal_All",  "TemporalProfiles"))
     prof_ver  = _on(_safe_load_sheet(xl, "Temporal_Verified"))
     trend_all = _on(_safe_load_sheet(xl, "TrendSummary_All",  "TrendSummary"))
     trend_ver = _on(_safe_load_sheet(xl, "TrendSummary_Verified"))
     cont_all  = _on(_safe_load_sheet(xl, "Contradictions_All",  "Contradictions"))
+    if cont_all is None:
+        cont_all = _on(_safe_load_sheet(xl, "ContradictionFlags"))
     cont_ver  = _on(_safe_load_sheet(xl, "Contradictions_Verified"))
     trials_xl = _on(_safe_load_sheet(xl, "ClinicalTrials"))
     run_info  = _on(_safe_load_sheet(xl, "RunInfo"))
 
     nodes_df = edges_df = None
     if nodes_path and os.path.exists(nodes_path):
-        try: nodes_df = pd.read_csv(nodes_path)
+        try: nodes_df = pd.read_csv(nodes_path, keep_default_na=False)
         except Exception: pass
     if edges_path and os.path.exists(edges_path):
-        try: edges_df = pd.read_csv(edges_path)
+        try: edges_df = pd.read_csv(edges_path, keep_default_na=False)
         except Exception: pass
 
     trials_df = trials_xl

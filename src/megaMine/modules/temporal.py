@@ -99,6 +99,10 @@ def compute_temporal_profile(df: pd.DataFrame) -> pd.DataFrame:
     rows = []
     # Use canonical_cancer_type if available — falls back to cancer_type
     cancer_col = "canonical_cancer_type" if "canonical_cancer_type" in df.columns else "cancer_type"
+    # Skip rows without a canonical cancer type (rejected labels)
+    df = df[df[cancer_col].fillna("").astype(str).str.strip() != ""]
+    # Skip rows without a canonical cancer type (rejected labels)
+    df = df[df[cancer_col].fillna("").astype(str).str.strip() != ""]
     groups = df.groupby(
         ["biomarker", "drug_primary", cancer_col, "year_bin"],
         as_index=False

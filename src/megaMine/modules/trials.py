@@ -1,3 +1,4 @@
+import re
 """
 trials.py — megaMine v2.0
 ClinicalTrials.gov Linkage Module
@@ -198,7 +199,8 @@ def _parse_trial(study: dict, drug: str, cancer: str) -> Optional[Dict]:
         phase_list = design.get("phases", []) or []
         phase   = phase_list[0] if phase_list else ""
         # Clean phase string
-        phase   = phase.replace("_", " ").title() if phase else ""
+        phase   = re.sub(r"Phase\s*(\d)", r"Phase \1", phase.replace("_", " ").title()) if phase else ""
+        if phase == "Na": phase = "Not Applicable"
 
         conditions = cond_mod.get("conditions", []) or []
         condition  = "; ".join(conditions[:3])

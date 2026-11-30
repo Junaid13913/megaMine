@@ -1023,6 +1023,15 @@ def extract_mutation_signals(text: str) -> Tuple[set, set, List[Tuple[int,str]]]
 def _strip_gene_suffix(g: str) -> str:
     return re.sub(r"\s+(alpha|beta)$", "", g, flags=re.I)
 
+def _fusion_near_gene(gene: str, text: str) -> bool:
+    """True only if 'fusion' is attached to this gene, e.g. 'EGFR fusion',
+    'EGFR-RAD51 fusion', 'fusions involving EGFR' - not merely nearby."""
+    g = re.escape(gene)
+    pat = (rf"\b{g}(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b"
+           rf"|\bfusions?\s+(?:of|involving|with)\s+{g}\b")
+    return bool(re.search(pat, text or "", re.I))
+
+
 def canonical_fusions_hgnc(text: str, registry: GeneRegistry) -> List[Tuple[str, List[str]]]:
     out = []
     seen_pairs = set()
@@ -1041,7 +1050,7 @@ def canonical_fusions_hgnc(text: str, registry: GeneRegistry) -> List[Tuple[str,
             valid = a if a_ok else b
             out.append(("", [valid]))
     for g in list(registry.symbols):
-        pat = rf"\b{re.escape(g)}(?:\s+(alpha|beta))?\b[^\.\n]{{0,60}}\bfusion\b"
+        pat = rf"\b{re.escape(g)}(?:\s+(alpha|beta))?\b(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b"
         if re.search(pat, text or "", re.I):
             out.append(("", [g]))
     return out
@@ -1499,7 +1508,7 @@ def build_rows_for_pmid(pmid: str, meta: Dict, fb: Dict,
                     add_row(g_hit, d_hit, f"exon {ex} {kind}", kind, "", "", "", "DNA", section, et, sent)
                     hit_any = True
             for fusion_genes, partners in fusions:
-                if (fusion_genes and re.search(r"\bfusion\b", sent, re.I) and (g_hit in partners)) or (not fusion_genes and g_hit in partners):
+                if (fusion_genes and re.search(r"\bfusion\b", sent, re.I) and (g_hit in partners)) or (not fusion_genes and g_hit in partners and _fusion_near_gene(g_hit, sent)):
                     add_row(g_hit, d_hit, (f"{fusion_genes} fusion" if fusion_genes else f"{g_hit} fusion"),
                             "fusion", "", "", fusion_genes, "RNA", section, et, sent)
                     hit_any = True

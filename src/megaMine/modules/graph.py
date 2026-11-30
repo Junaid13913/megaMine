@@ -169,8 +169,9 @@ def build_graph(
         gene      = str(row.get("biomarker", "") or "").strip()
         drug      = str(row.get("drug_primary", "") or "").strip()
         # Use canonical_cancer_type for clean graph nodes
-        cancer    = str(row.get("canonical_cancer_type", "") or
-                        row.get("cancer_type", "") or "").strip()
+        cancer    = str(row.get("canonical_cancer_type", row.get("cancer_type", "")) or "").strip()
+        if cancer.lower() in {"nan","none","na","n/a","null"}:
+            cancer = ""
         alteration= str(row.get("alteration", "") or "").strip()
         # Fix: reject nan/none/na alteration values
         if alteration.lower() in {"nan","none","na","n/a","null",""}:

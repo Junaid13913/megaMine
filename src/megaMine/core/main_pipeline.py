@@ -59,7 +59,7 @@ def run_pipeline(
     llm_threshold:   float = 0.70,
     output_graph:    bool = False,
     link_trials:     bool = False,
-    dry_run_trials:  bool = True,
+    dry_run_trials:  bool = False,
     year_binned:     bool = False,
     hgnc_cache:      Optional[str] = None,
     drug_whitelist:  Optional[str] = None,
@@ -179,7 +179,14 @@ def run_pipeline(
     except Exception as _te:
         print(f"   Timing save skipped: {_te}")
 
-    return outputs
+    # ── Step 1b: Cancer normalization ─────────────────────────
+    # Downstream modules group by canonical_cancer_type; without this
+    # they silently fall back to the raw, noisy cancer_type strings.
+    try:
+        from megaMine.utils.normalizers import normalize_cancer_column
+        df = normalize_cancer_column(df, cancer_col="cancer_type")
+    except Exception as e:
+        print(f"   ⚠️  Cancer normalization error: {e}")
 
     # ── Step 2: LLM Verification ──────────────────────────────
     if llm_verify:
@@ -267,7 +274,8 @@ def run_pipeline(
                 contradiction_df = contradiction_df,
                 dry_run          = dry_run_trials,
             )
-            failed = (trials_df["has_failed_trial"] == "yes").sum()
+            flag_col = "has_terminated_trial" if "has_terminated_trial" in trials_df.columns else "has_failed_trial"
+            failed = (trials_df[flag_col] == "yes").sum()
             print(f"   ✅ Linked {len(trials_df)} drug-cancer pairs")
             print(f"   ⚠️  {failed} pairs have negative clinical "
                   f"development signals")
@@ -435,7 +443,6 @@ Examples:
     ap.add_argument("--link-trials",  action="store_true",
                     help="Link ClinicalTrials.gov evidence")
     ap.add_argument("--dry-run-trials", action="store_true",
-                    default=True,
                     help="Use dummy trial data (no API call)")
 
     args = ap.parse_args()
