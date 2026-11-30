@@ -668,7 +668,10 @@ def esearch_year_with_pagination(q: str, year: int, email: Optional[str], api_ke
         base["api_key"] = api_key
 
     prm0 = dict(base); prm0["retmax"] = 0
+    polite_delay()
     r0 = http_get(PUBMED_ESEARCH, prm0)
+    if r0.status_code != 200:
+        print(f"\n   ⚠️  {year}: ESearch HTTP {r0.status_code}")
     js0 = {}
     if r0.status_code == 200:
         try:
@@ -779,11 +782,14 @@ def pubmed_esearch_year_binned(q: str, years: Tuple[int,int], per_year_max: int,
         # earlier years. Now capped here, not just at the end.
         try:
             results = esearch_year_with_pagination(q, y, email, api_key)
+            if not results:
+                print(f"\n   ⚠️  {y}: PubMed returned 0 PMIDs (run with MM_DEBUG=1 for details)")
             return results[:per_year_max]
-        except Exception:
+        except Exception as e:
+            print(f"\n   ⚠️  {y}: ESearch failed: {e}")
             return []
 
-    with cf.ThreadPoolExecutor(max_workers=min(MAX_WORKERS, 6)) as ex:
+    with cf.ThreadPoolExecutor(max_workers=1) as ex:  # sequential: avoids NCBI 429 rate limits
         for res in tqdm(ex.map(fetch_year, range(years[0], years[1]+1)),
                         total=years[1]-years[0]+1,
                         desc="ESearch (year bins)",
