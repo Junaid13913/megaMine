@@ -1751,6 +1751,19 @@ def build_html_report(
     cont_ver  = _on(_safe_load_sheet(xl, "Contradictions_Verified"))
     trials_xl = _on(_safe_load_sheet(xl, "ClinicalTrials"))
     run_info  = _on(_safe_load_sheet(xl, "RunInfo"))
+    # v2.1: header tiles need counts that RunInfo does not store
+    if run_info is not None and len(run_info) > 0:
+        run_info = run_info.copy(); _i = run_info.index[0]
+        for _c in ("n_rows_all", "n_rows_verified", "n_pmids"):
+            if _c not in run_info.columns:
+                run_info[_c] = ""
+        run_info[["n_rows_all", "n_rows_verified", "n_pmids"]] = run_info[["n_rows_all", "n_rows_verified", "n_pmids"]].astype(object)
+        if rows_all is not None:
+            run_info.at[_i, "n_rows_all"] = str(len(rows_all))
+            if "pmid" in rows_all.columns:
+                run_info.at[_i, "n_pmids"] = str(rows_all["pmid"].nunique())
+        if rows_ver is not None:
+            run_info.at[_i, "n_rows_verified"] = str(len(rows_ver))
 
     nodes_df = edges_df = None
     if nodes_path and os.path.exists(nodes_path):

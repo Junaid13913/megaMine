@@ -294,6 +294,61 @@ def verify_with_gpt4mini(
     return "skipped", 0.5, "API call failed", OPENAI_MODEL
 
 
+# ── v2.1 entity matching for the offline verifier ─────────────
+# Whole-word matching (so 'AR' no longer matches 'pharmacy'), clinical aliases,
+# and combination drugs ('trastuzumab + neratinib' matches either drug).
+_GENE_ALIASES = {
+    "ERBB2": ["HER2", "HER-2", "neu", "ERBB-2"], "EGFR": ["HER1", "ERBB1", "epidermal growth factor receptor"],
+    "ERBB3": ["HER3"], "PIK3CA": ["PI3K", "PI3Kα", "PI3K-alpha", "p110α", "p110alpha",
+    "phosphatidylinositol-3-kinase", "phosphatidylinositol 3-kinase"],
+    "ABL1": ["BCR-ABL", "BCR-ABL1", "BCR::ABL1", "BCR/ABL"], "ESR1": ["estrogen receptor", "ERα", "ER-alpha", "ER-positive"],
+    "AR": ["androgen receptor"], "ALK": ["anaplastic lymphoma kinase"], "CD274": ["PD-L1", "PDL1"], "PDCD1": ["PD-1"],
+    "MET": ["c-MET", "cMET"], "KIT": ["c-KIT", "CD117"], "BRCA1": ["BRCA1/2", "BRCA"], "BRCA2": ["BRCA1/2", "BRCA"],
+    "CDK4": ["CDK4/6"], "CDK6": ["CDK4/6"], "MAP2K1": ["MEK1"], "MAP2K2": ["MEK2"], "FLT3": ["FLT-3"],
+    "TP53": ["p53"], "ROS1": ["ROS-1"], "NTRK1": ["TRKA", "NTRK"], "FGFR2": ["FGFR"], "FGFR3": ["FGFR"],
+}
+_DRUG_SYN = None
+
+
+def _word_in(term, text):
+    import re as _re
+    return bool(term) and _re.search(rf"(?<![A-Za-z0-9]){_re.escape(term)}(?![A-Za-z0-9])", text, _re.I) is not None
+
+
+def _gene_in_sentence(gene, sentence):
+    g = str(gene or "").strip()
+    if not g or g.lower() in ("nan", "none"):
+        return False
+    return any(_word_in(t, sentence) for t in [g] + _GENE_ALIASES.get(g.upper(), []))
+
+
+def _drug_names(drug):
+    """Generic name, its parts if a combination, and brand/synonyms from the shipped drug whitelist."""
+    import re as _re, json as _json
+    from pathlib import Path as _P
+    global _DRUG_SYN
+    if _DRUG_SYN is None:
+        _DRUG_SYN = {}
+        try:
+            wl = _json.load(open(_P(__file__).resolve().parent.parent / "data" / "drug_whitelist_v2.json"))
+            if isinstance(wl, dict):
+                for name, canon in wl.items():
+                    if isinstance(canon, str):
+                        _DRUG_SYN.setdefault(canon.lower(), set()).add(name)
+        except Exception:
+            pass
+    parts = [p.strip() for p in _re.split(r"\s*(?:\+|/|,|;|\band\b|\bplus\b)\s*", str(drug or ""), flags=_re.I) if p.strip()]
+    names = set()
+    for p in parts:
+        base = _re.sub(r"\s+(hydrochloride|mesylate|tosylate|maleate|dimaleate|citrate|sodium)$", "", p, flags=_re.I)
+        names |= {p, base} | _DRUG_SYN.get(base.lower(), set())
+    return [n for n in names if n and n.lower() not in ("nan", "none")]
+
+
+def _drug_in_sentence(drug, sentence):
+    return any(_word_in(n, sentence) for n in _drug_names(drug))
+
+
 def verify_offline(
     sentence: str,
     gene: str,
@@ -321,8 +376,8 @@ def verify_offline(
     drug_lower     = drug.lower()
 
     # ── Step 1: Check gene and drug presence ──────────────────
-    gene_present = gene_lower in sentence_lower
-    drug_present = drug_lower in sentence_lower
+    gene_present = _gene_in_sentence(gene, sentence)   # v2.1
+    drug_present = _drug_in_sentence(drug, sentence)   # v2.1
 
     if not gene_present or not drug_present:
         return (

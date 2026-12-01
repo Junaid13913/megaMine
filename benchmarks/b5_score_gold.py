@@ -105,8 +105,10 @@ def main():
     threshold = None
     if a.rescore_verifier:
         from megaMine.modules.llm_verify import run_llm_verification
+        # pass megaMine's own evidence type, as the real pipeline does (blank for pairs it never extracted)
         v = run_llm_verification(pd.DataFrame({"pmid": df["pmid"], "biomarker": df["gene"],
-                                               "drug_primary": df["drug"], "summary_sentence": df["sentence"]}),
+                                               "drug_primary": df["drug"], "summary_sentence": df["sentence"],
+                                               "evidence_type": df["mm_evidence_type"].fillna("").astype(str)}),
                                  model="offline", api_key=None, confidence_threshold=0.0)
         df["verifier_conf"] = pd.to_numeric(v["llm_confidence"].values, errors="coerce")
         dev = df[df["split"] == "dev"]
