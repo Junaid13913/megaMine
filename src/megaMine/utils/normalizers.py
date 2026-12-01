@@ -212,6 +212,32 @@ TITLE_KEYWORDS = {
 }
 
 
+# v2.1: cancers missing from CANCER_CANONICAL (checked after the main list)
+EXTRA_CANONICAL = [
+    (r"chronic myelo(?:id|genous) leuka?emia|\bcml\b", ("Chronic Myeloid Leukemia", "CML")),
+    (r"acute myelo(?:id|genous) leuka?emia|\baml\b", ("Acute Myeloid Leukemia", "AML")),
+    (r"acute lymphoblastic leuka?emia|\bph\+?\s*all\b", ("Acute Lymphoblastic Leukemia", "ALL")),
+    (r"chronic lymphocytic leuka?emia|\bcll\b", ("Chronic Lymphocytic Leukemia", "CLL")),
+    (r"chronic eosinophilic leuka?emia", ("Chronic Eosinophilic Leukemia", "CEL")),
+    (r"diffuse large b.cell lymphoma|\bdlbcl\b", ("Diffuse Large B-Cell Lymphoma", "DLBCL")),
+    (r"anaplastic large.cell lymphoma|\balcl\b", ("Anaplastic Large Cell Lymphoma", "ALCL")),
+    (r"multiple myeloma", ("Multiple Myeloma", "MM")),
+    (r"melanoma", ("Melanoma", "MEL")),
+    (r"gastrointestinal stromal tumou?r|\bgist\b", ("Gastrointestinal Stromal Tumor", "GIST")),
+    (r"myeloproliferative neoplasm|myeloid neoplasm", ("Myeloid Neoplasm", "MN")),
+]
+# Sentence pieces that end in 'cancer'/'leukemia' but are not cancer names
+_FRAGMENT_RX = re.compile(r"\b(?:with|of|to|and|as|is|are|was|were|between|relationship|management|diagnosis|"
+                          r"treat|year-old|selective|generation|targeted|anti-?cancer|agnostic|clin|like|resistant)\b")
+
+
+def _key_in(key: str, text: str) -> bool:
+    """Short codes (bc, crc, gbm…) must match as whole words: 'bc' must not match inside 'bcr-abl'."""
+    if len(key) <= 4:
+        return re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", text) is not None
+    return key in text
+
+
 def normalize_cancer_type(raw_cancer: str) -> Dict:
     """
     Normalize a raw cancer type string to canonical form.
@@ -247,19 +273,47 @@ def normalize_cancer_type(raw_cancer: str) -> Dict:
         }
 
     raw_lower = raw.lower()
+    # v2.1: 'anaplastic lymphoma (kinase)' is the ALK gene name, not a cancer
+    raw_lower = re.sub(r"anaplastic\s*lymphoma(?:\s+kinase)?", " ", raw_lower)
 
     # ── Step 1: Search FULL raw string for known cancers ──────
     # Do this BEFORE any rejection — a long noisy string may
     # still contain a valid cancer name somewhere
+    # v2.1: when several cancers are listed, choose the one named FIRST (the paper's main cancer),
+    # not whichever comes first in our dictionary; ties go to the longer, more specific name.
+    _cands = []
     for key, (canonical, code) in CANCER_CANONICAL.items():
-        if key in raw_lower:
-            confidence = "high" if raw_lower.strip() == key else "medium"
-            return {
-                "canonical_cancer_type": canonical,
-                "cancer_code":           code,
-                "cancer_confidence":     confidence,
-                "raw_cancer_type":       raw,
-            }
+        if _key_in(key, raw_lower):
+            mm = re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", raw_lower) if len(key) <= 4 else None
+            _cands.append((mm.start() if mm else raw_lower.find(key), -len(key), canonical, code, key))
+    for pat, (canonical, code) in EXTRA_CANONICAL:
+        mm = re.search(pat, raw_lower)
+        if mm:
+            _cands.append((mm.start(), -len(mm.group(0)), canonical, code, mm.group(0)))
+    if _cands:
+        _pos, _neg, canonical, code, key = min(_cands)
+        # v2.1: a general category yields to a more specific subtype named in the same label
+        _SUBTYPES = {
+            "Lung Cancer": ("Non-Small Cell Lung Cancer", "Small Cell Lung Cancer",
+                            "Lung Adenocarcinoma", "Lung Squamous Cell Carcinoma"),
+            "Breast Cancer": ("Triple-Negative Breast Cancer",),
+            "Glioma": ("Glioblastoma",),
+        }
+        _spec = [c for c in _cands if c[2] in _SUBTYPES.get(canonical, ())]
+        if _spec:
+            _pos, _neg, canonical, code, key = min(_spec)
+        return {
+            "canonical_cancer_type": canonical,
+            "cancer_code":           code,
+            "cancer_confidence":     "high" if raw_lower.strip() == key else "medium",
+            "raw_cancer_type":       raw,
+        }
+
+    # ── Step 1b (v2.1): cancers missing from the main list ─────
+    for pat, (canonical, code) in EXTRA_CANONICAL:
+        if re.search(pat, raw_lower):
+            return {"canonical_cancer_type": canonical, "cancer_code": code,
+                    "cancer_confidence": "medium", "raw_cancer_type": raw}
 
     # ── Step 2: Search each semicolon-separated segment ───────
     # Handles cases like:
@@ -340,6 +394,8 @@ def normalize_cancer_type(raw_cancer: str) -> Dict:
         "melanoma", "glioma", "cancer", "neoplasm",
         "adenocarcinoma", "blastoma",
     ]
+    if _FRAGMENT_RX.search(clean_lower) or not re.sub(r"[^a-z]", "", re.sub(r"anaplastic\s*lymphoma(?:\s+kinase)?", "", clean_lower)):
+        return {"canonical_cancer_type": "", "cancer_code": "", "cancer_confidence": "rejected", "raw_cancer_type": raw}
     if any(clean_lower.endswith(sfx) for sfx in cancer_suffixes):
         return {
             "canonical_cancer_type": clean.title(),
