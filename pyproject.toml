@@ -28,7 +28,8 @@ dependencies = [
 ]
 
 [project.scripts]
-megaMine = "megaMine.core.extractor:main"
+megaMine = "megaMine.core.main_pipeline:main"
+megaMine-extract = "megaMine.core.extractor:main"
 megaMine-maf = "megaMine.core.maf_pipeline:main"
 
 [tool.setuptools]
