@@ -367,6 +367,16 @@ class GeneRegistry:
         "APC","ATM","ATR","WNT","SRC","YES","FOS","JUN","MAP",
     }
 
+    # v2.1: clinical nicknames -> HGNC symbol (keys are upper-case, letters/digits only).
+    # Curated on purpose: HGNC alias lists contain many ordinary words.
+    CLINICAL_ALIASES = {
+        "HER2": "ERBB2", "HER2NEU": "ERBB2", "HER3": "ERBB3", "HER1": "EGFR", "ERBB1": "EGFR",
+        "BCRABL": "ABL1", "BCRABL1": "ABL1", "CKIT": "KIT", "CMET": "MET", "CMYC": "MYC",
+        "PDL1": "CD274", "PD1": "PDCD1", "P53": "TP53", "MEK1": "MAP2K1", "MEK2": "MAP2K2",
+        "TRKA": "NTRK1", "TRKB": "NTRK2", "TRKC": "NTRK3", "FLT3ITD": "FLT3", "VEGF": "VEGFA",
+        "PI3KCA": "PIK3CA", "P110ALPHA": "PIK3CA",
+    }
+
     def __init__(self, symbols: Iterable[str]):
         self.symbols = set(s.upper() for s in symbols if self._ok(s))
 
@@ -401,10 +411,13 @@ class GeneRegistry:
         syms = [d.get("symbol","") for d in docs if d.get("symbol")]
         return cls(syms)
     def is_valid(self, s: str) -> bool:
-        return re.sub(r"[^A-Za-z0-9]", "", s or "").upper() in self.symbols
+        u = re.sub(r"[^A-Za-z0-9]", "", s or "").upper()
+        return u in self.symbols or u in self.CLINICAL_ALIASES
     def normalize(self, s: str) -> str:
         u = re.sub(r"[^A-Za-z0-9]", "", s or "").upper()
-        return u if u in self.symbols else ""
+        if u in self.symbols:
+            return u
+        return self.CLINICAL_ALIASES.get(u, "")
 
 # -------------------- Drugs --------------------
 DEFAULT_ONCO_DRUGS = {
@@ -951,6 +964,32 @@ def epmc_fetch_fulltexts(pmcids: List[str]) -> Dict[str, List[Tuple[str,str]]]:
     return out
 
 # -------------------- Extraction helpers --------------------
+# v2.1: look every word / phrase up in the ChEMBL dictionary directly, so drugs whose
+# names do not look "drug-shaped" (temozolomide, fluorouracil, doxorubicin…) are found.
+_DICT_DRUG_STOP = {
+    "oxygen", "water", "glucose", "iron", "gold", "calcium", "sodium", "potassium", "alcohol",
+    "ethanol", "platinum", "vitamin", "radiation", "placebo", "saline", "nitrogen", "carbon",
+    "hydrogen", "zinc", "magnesium", "copper", "silver", "sugar", "protein", "antibody",
+    "control", "standard", "chemotherapy", "therapy", "agent", "compound", "treatment",
+    # v2.1 review of real output: hormones / organ words that ChEMBL lists as substances
+    "thyroid", "estrogen", "oestrogen", "progesterone", "androgen", "testosterone",
+    "cholesterol", "insulin", "iodine", "melatonin", "cortisol", "dopamine", "histamine",
+}
+
+
+def _dict_drug_mentions(text: str, drug_dict, max_n: int = 4) -> List[str]:
+    if not drug_dict:
+        return []
+    toks = re.findall(r"[a-z0-9][a-z0-9\-]*", (text or "").lower())
+    out = set()
+    for n in range(1, max_n + 1):
+        for i in range(len(toks) - n + 1):
+            c = " ".join(toks[i:i + n])
+            if len(c) >= 5 and c in drug_dict and c not in _DICT_DRUG_STOP:
+                out.add(c)
+    return sorted(out)
+
+
 def extract_drugs(text: str) -> List[str]:
     raw = set(d.group(1) for d in DRUG_WORD.finditer(text or ""))
     raw |= set(d.group(1) for d in DRUG_INHIB.finditer(text or ""))
@@ -1169,6 +1208,48 @@ def extract_msi_state(text: str) -> str:
     return "stable"
 
 # -------------------- Evidence extraction helpers --------------------
+# ── v2.1: clinical names used for genes in abstracts (symbol -> surface forms) ─────────
+# Sentences often say "HER2-positive", "p53" or "c-KIT", never the HGNC symbol.
+GENE_SURFACE_FORMS = {
+    "ERBB2":  [r"HER-?2(?:/neu)?", r"ErbB-?2", r"human epidermal growth factor receptor[- ]2"],
+    "EGFR":   [r"HER-?1", r"ErbB-?1", r"(?<!human )epidermal growth factor receptor(?!\s*-?\s*[234])"],
+    "ERBB3":  [r"HER-?3", r"ErbB-?3"],
+    "ABL1":   [r"BCR[-:/]{1,2}ABL1?"],
+    "KIT":    [r"c-?KIT", r"CD117"],
+    "MET":    [r"c-?MET"],
+    "MYC":    [r"c-?MYC"],
+    "CD274":  [r"PD-?L1"],
+    "PDCD1":  [r"PD-?1"],
+    "TP53":   [r"p53"],
+    "MAP2K1": [r"MEK-?1"],
+    "MAP2K2": [r"MEK-?2"],
+    "NTRK1":  [r"TRK-?A"], "NTRK2": [r"TRK-?B"], "NTRK3": [r"TRK-?C"],
+    "VEGFA":  [r"VEGF-?A?"],
+    "PIK3CA": [r"p110(?:α|alpha|a)"],
+    "ALK":    [r"anaplastic lymphoma kinase"],
+    "AR":     [r"androgen receptor"],
+    "ESR1":   [r"estrogen receptor(?:[- ]alpha|α)?", r"oestrogen receptor"],
+}
+_SURFACE_RX = {g: re.compile(r"(?<![A-Za-z0-9])(?:" + "|".join(v) + r")(?![A-Za-z0-9])", re.I)
+               for g, v in GENE_SURFACE_FORMS.items()}
+
+
+def _gene_in_sent(g: str, sent: str) -> bool:
+    if re.search(rf"\b{re.escape(g)}\b", sent):
+        return True
+    rx = _SURFACE_RX.get(g)
+    return bool(rx and rx.search(sent))
+
+
+def _alias_genes_in(text: str) -> set:
+    found = {g for g, rx in _SURFACE_RX.items() if rx.search(text or "")}
+    # 'AR' is blocklisted as ambiguous; accept it only in an androgen-receptor context
+    if re.search(r"\bAR\b", text or "") and re.search(
+            r"androgen|prostate|enzalutamide|abiraterone|bicalutamide|apalutamide|darolutamide", text or "", re.I):
+        found.add("AR")
+    return found
+
+
 def section_sentence_hits(title: str, sections: List[Tuple[str,str]], genes: Iterable[str], drugs: Iterable[str], is_review_like: bool):
     blocks: List[Tuple[str, str]] = []
     if title:
@@ -1181,7 +1262,7 @@ def section_sentence_hits(title: str, sections: List[Tuple[str,str]], genes: Ite
         candidates: List[Tuple[int, str, str, str, str]] = []
         for sent in split_sentences(txt):
             for g in genes:
-                if re.search(rf"\b{re.escape(g)}\b", sent):
+                if _gene_in_sent(g, sent):   # v2.1: also clinical names
                     for d in drugs:
                         if re.search(rf"\b{re.escape(d)}\b", sent, re.I):
                             et = classify_sentence_context(sent, is_review_like)
@@ -1288,11 +1369,11 @@ def build_rows_for_pmid(pmid: str, meta: Dict, fb: Dict,
             if (a.get("type") or "").lower() == "gene_protein":
                 up = registry.normalize((a.get("exact") or a.get("text") or ""))
                 if up: gene_candidates.add(up)
-    genes = set(gene_candidates)
+    genes = set(gene_candidates) | _alias_genes_in(full)   # v2.1: genes named only clinically
     if not genes: return []
 
     # Drugs
-    drugs_raw = extract_drugs(full)
+    drugs_raw = extract_drugs(full) + _dict_drug_mentions(full, drug_dict)   # v2.1
     drugs_all = filter_drugs(drugs_raw, drug_dict)
     if not drugs_all:
         return []
