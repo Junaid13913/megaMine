@@ -34,3 +34,5 @@ figures/
 data/processed/
 *.log
 tests/output/
+benchmark_results/
+civic_evidence.tsv

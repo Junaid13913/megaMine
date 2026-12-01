@@ -457,7 +457,17 @@ def add_resistance_context(df: pd.DataFrame) -> pd.DataFrame:
         r"treatment\s+failure|"
         r"did\s+not\s+respond|"
         r"no\s+response\s+to|"
-        r"failed\s+to\s+respond)",
+        r"failed\s+to\s+respond|"
+        # v2.1: drug-specific resistance wording (excludes disease names like castration-resistant)
+        r"\b(?!castration|hormone|platinum|endocrine|therapy|treatment|multi|drug)\w+-resistan(?:t|ce)\b|"
+        r"confers?\s+resistance|intrinsic\s+resistance|"
+        r"(?:reduc|decreas|diminish|impair|lower)\w*\s+(?:the\s+)?(?:sensitivity|responsiveness|efficacy)|"
+        r"loss\s+of\s+sensitivity|insensitiv\w*|less\s+sensitive|"
+        # v2.1: primary (de novo) resistance / lack of benefit
+        r"(?:no|lack\s+of|without)\s+(?:clinical\s+)?benefit|did\s+not\s+benefit|"
+        r"lack\s+of\s+(?:response|efficacy|activity)|"
+        r"poor(?:er)?\s+(?:outcome|response|survival|prognosis)s?\b[^.]{0,80}\b(?:receiv|treat|given)|"
+        r"predict\w*\s+(?:a\s+)?(?:lack\s+of|poor|non-?)\s*respon\w*|negative\s+predictive)",
         re.IGNORECASE
     )
 
@@ -470,6 +480,13 @@ def add_resistance_context(df: pd.DataFrame) -> pd.DataFrame:
         r"after\s+progression\s+on|"
         r"second.line\s+after|"
         r"salvage\s+therapy)",
+        re.IGNORECASE
+    )
+
+    # v2.1: loss-of-function restores sensitivity => the gene confers resistance
+    INVERSE_RESISTANCE = re.compile(
+        r"(?:knockdown|silencing|depletion|inhibition|loss|knockout)\s+of\s+\S+\s+(?:\S+\s+){0,4}?"
+        r"(?:increas|enhanc|restor|re-?sensitiz)\w*\s+(?:the\s+)?(?:\S+\s+){0,2}?(?:chemo)?sensitiv",
         re.IGNORECASE
     )
 
@@ -489,8 +506,11 @@ def add_resistance_context(df: pd.DataFrame) -> pd.DataFrame:
         res  = str(row.get("resistance_observed", "") or "").lower()
 
         has_context  = bool(RESISTANCE_CONTEXT.search(sent))
-        has_direct   = bool(DIRECT_RESISTANCE.search(sent))
         has_post_res = bool(POST_RESISTANCE.search(sent))
+        has_direct   = bool(DIRECT_RESISTANCE.search(sent) or INVERSE_RESISTANCE.search(sent))
+        # v2.1: "overcome resistance to X" describes efficacy of a new strategy, not resistance
+        if has_post_res:
+            has_direct = False
 
         resistance_context.append("yes" if has_context else "no")
         resistance_evidence.append("yes" if has_direct else "no")

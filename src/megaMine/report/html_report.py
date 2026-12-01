@@ -607,21 +607,23 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
     # Strict vs expanded query separation
     strict_html = ""
     try:
-        if rows_ver is not None:
-            is_egfr   = rows_ver["biomarker"].str.upper()  == "EGFR"   if "biomarker"   in rows_ver.columns else pd.Series(False, index=rows_ver.index)
-            is_erl    = rows_ver["drug_primary"].str.lower() == "erlotinib" if "drug_primary" in rows_ver.columns else pd.Series(False, index=rows_ver.index)
-            cc        = _safe_col(rows_ver, "canonical_cancer_type","cancer_type")
-            # Use exact canonical match &mdash; substring matching is imprecise
-            is_nsclc  = (rows_ver[cc] == "Non-Small Cell Lung Cancer") if cc else pd.Series(False, index=rows_ver.index)
-            n_strict  = int((is_egfr & is_erl & is_nsclc).sum())
-            n_expanded= len(rows_ver) - n_strict
+        if rows_all is not None:
+            def _strict_mask(d):
+                cc_ = _safe_col(d, "canonical_cancer_type", "cancer_type")
+                g  = d["biomarker"].astype(str).str.upper() == "EGFR" if "biomarker" in d.columns else pd.Series(False, index=d.index)
+                dr = d["drug_primary"].astype(str).str.lower() == "erlotinib" if "drug_primary" in d.columns else pd.Series(False, index=d.index)
+                c  = (d[cc_] == "Non-Small Cell Lung Cancer") if cc_ else pd.Series(False, index=d.index)
+                return g & dr & c
+            n_strict     = int(_strict_mask(rows_all).sum())
+            n_strict_ver = int(_strict_mask(rows_ver).sum()) if rows_ver is not None else 0
+            n_expanded   = len(rows_all) - n_strict
             strict_html = f"""
 <div class="subsection" style="border-left:4px solid #0d9488;background:#f0fdfa;max-width:100%;box-sizing:border-box;">
   <h3 class="subsection-title">&#127919; Query-Matched vs Expanded Evidence</h3>
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;max-width:100%;">
     <div class="metric-card" style="border-top-color:#0d9488;flex:1;min-width:160px;max-width:260px;">
       <div class="metric-icon">&#127919;</div>
-      <div class="metric-value" style="color:#0d9488">{n_strict:,}</div>
+      <div class="metric-value" style="color:#0d9488">{n_strict:,} <small style="font-size:0.55em">({n_strict_ver:,} verified)</small></div>
       <div class="metric-label">Strict Query Match<br><small>EGFR + erlotinib + NSCLC</small></div>
     </div>
     <div class="metric-card" style="border-top-color:#6b7280;flex:1;min-width:160px;max-width:260px;">

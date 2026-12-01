@@ -60,6 +60,7 @@ def run_pipeline(
     output_graph:    bool = False,
     link_trials:     bool = False,
     dry_run_trials:  bool = False,
+    extra_extractor_args: Optional[list] = None,
     year_binned:     bool = False,
     hgnc_cache:      Optional[str] = None,
     drug_whitelist:  Optional[str] = None,
@@ -134,6 +135,8 @@ def run_pipeline(
             extractor_args += ["--year-binned"]
         if cancer_type:
             extractor_args += ["--all-cancers"]
+
+        extractor_args += list(extra_extractor_args or [])
 
         # Run extractor
         from megaMine.core.extractor import main as extractor_main
@@ -447,7 +450,7 @@ Examples:
     ap.add_argument("--dry-run-trials", action="store_true",
                     help="Use dummy trial data (no API call)")
 
-    args = ap.parse_args()
+    args, extra = ap.parse_known_args()
 
     run_pipeline(
         query          = args.q,
@@ -464,6 +467,7 @@ Examples:
         output_graph   = args.output_graph,
         link_trials    = args.link_trials,
         dry_run_trials = args.dry_run_trials,
+        extra_extractor_args = extra,
         year_binned    = args.year_binned,
         hgnc_cache     = args.hgnc_cache,
         drug_whitelist = args.drug_whitelist,
