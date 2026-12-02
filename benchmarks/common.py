@@ -243,13 +243,18 @@ def fetch_abstracts(pmids: Sequence, email: Optional[str] = None, chunk: int = 1
                "email": email or os.environ.get("NCBI_EMAIL", "noreply@example.com")}
         if key:
             prm["api_key"] = key
-        for attempt in range(4):
-            r = requests.get(f"{EUTILS}/efetch.fcgi", params=prm, timeout=60)
-            if r.status_code == 200:
-                break
-            time.sleep(1.5 * (attempt + 1))
-        else:
-            print(f"   ⚠️  EFetch failed for chunk starting {i}: HTTP {r.status_code}")
+        r = None
+        for attempt in range(5):
+            try:  # network hiccups ("Response ended prematurely") are retried, not fatal
+                r = requests.get(f"{EUTILS}/efetch.fcgi", params=prm, timeout=60)
+                if r.status_code == 200:
+                    break
+            except requests.exceptions.RequestException as e:
+                print(f"   ↻ EFetch retry {attempt + 1}/5 ({type(e).__name__})")
+                r = None
+            time.sleep(2 * (attempt + 1))
+        if r is None or r.status_code != 200:
+            print(f"   ⚠️  EFetch failed for chunk starting {i}; those abstracts are skipped")
             continue
         root = ET.fromstring(r.content)
         for art in root.findall(".//PubmedArticle"):

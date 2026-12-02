@@ -20,6 +20,7 @@ wrong, so the "CIViC-supported fraction" is a LOWER BOUND on precision.
 from __future__ import annotations
 
 import argparse
+import shlex
 import re
 import sys
 from pathlib import Path
@@ -237,16 +238,16 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
     out = []
     for system, g in df.groupby("system", sort=False):
         names_only = g["pred_pairs"].isna().all()
-        for m in ["retrieved", "gene_found", "drug_found", "pair_any", "pair_recall"] + ([] if names_only else ["triplet_any"]):
+        no_cancer = names_only or g["system"].iloc[0].startswith("PubTator")
+        for m in ["retrieved", "gene_found", "drug_found", "pair_any", "pair_recall"] + ([] if no_cancer else ["triplet_any"]):
             v, lo, hi = bootstrap_ci(g[m].astype(float))
             out.append({"system": system, "metric": m, "value": v, "ci_low": lo, "ci_high": hi, "n_pmids": len(g)})
         dn, dc = g["direction_n"].sum(), g["direction_correct"].sum()
         per = g[g["direction_n"] > 0]
-        if per.empty:
-            continue
-        v, lo, hi = bootstrap_ci((per["direction_correct"] / per["direction_n"]).astype(float))
-        out.append({"system": system, "metric": "direction_accuracy", "value": v, "ci_low": lo, "ci_high": hi,
-                    "n_pmids": len(per), "note": f"{dc}/{dn} pairs"})
+        if not per.empty:   # baselines without a direction label skip this metric only
+            v, lo, hi = bootstrap_ci((per["direction_correct"] / per["direction_n"]).astype(float))
+            out.append({"system": system, "metric": "direction_accuracy", "value": v, "ci_low": lo, "ci_high": hi,
+                        "n_pmids": len(per), "note": f"{dc}/{dn} pairs"})
         if g["pred_pairs"].isna().all():
             continue
         pp, pc = g["pred_pairs"].sum(), g["pred_pairs_in_civic"].sum()
@@ -262,6 +263,8 @@ def main():
     ap.add_argument("--chunk", type=int, default=50, help="PMIDs per megaMine run")
     ap.add_argument("--out", default="benchmark_results/b1_civic")
     ap.add_argument("--pubtator", action="store_true", help="also score PubTator3 relations as a baseline")
+    ap.add_argument("--megamine-args", default="",
+                    help='extra options passed to megaMine, e.g. "--use-pmc-fulltext" (quote them)')
     ap.add_argument("--exclude", nargs="*", default=[],
                     help="PMIDs to exclude (development papers), or xlsx/txt files listing them in a 'pmid' column/one per line")
     a = ap.parse_args()
@@ -292,7 +295,8 @@ def main():
     pm = list(truth["pmid"])
     for i in range(0, len(pm), a.chunk):
         rep = run_megamine(pmid_query(pm[i:i + a.chunk]), "1950-2030", str(out / f"run_{i // a.chunk:03d}"),
-                           max_records=a.chunk, full_pipeline=True, year_binned=False)
+                           max_records=a.chunk, full_pipeline=True, year_binned=False,
+                           extra=shlex.split(a.megamine_args))
         frames.append(load_rows(rep))
     rows = pd.concat([f for f in frames if not f.empty], ignore_index=True) if any(not f.empty for f in frames) else pd.DataFrame()
     rows.to_excel(out / "megamine_rows.xlsx", index=False)
