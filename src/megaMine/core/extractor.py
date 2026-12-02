@@ -932,6 +932,25 @@ def epmc_annotations_for_pmids(pmids: List[str]) -> Dict[str, List[dict]]:
             out[pmid] = anns
     return out
 
+def _clean_pmcid(x) -> str:
+    """'pmc-id: PMC12192524;' -> 'PMC12192524' (PubMed returns the raw record field)."""
+    m = re.search(r"PMC\d+", str(x or ""))
+    return m.group(0) if m else ""
+
+
+def _pmcid_from(fb, meta) -> str:
+    """PMCID from EFetch/ESummary fields, or from ESummary's articleids list (where PubMed puts it)."""
+    c = _clean_pmcid((fb or {}).get("pmcid") or (meta or {}).get("pmcid"))
+    if c:
+        return c
+    for a in (meta or {}).get("articleids", []) or []:
+        if str(a.get("idtype", "")).lower() in ("pmc", "pmcid"):
+            c = _clean_pmcid(a.get("value"))
+            if c:
+                return c
+    return ""
+
+
 def epmc_fetch_fulltexts(pmcids: List[str]) -> Dict[str, List[Tuple[str,str]]]:
     def one(pmcid: str):
         try:
@@ -1794,13 +1813,13 @@ def main():
     if args.use_pmc_fulltext and pmids:
         pmcids = []
         for p in pmids:
-            pmcid = (ef.get(p, {}) or {}).get("pmcid") or (esum.get(p, {}) or {}).get("pmcid") or ""
-            if pmcid and isinstance(pmcid, str): pmcids.append(pmcid)
+            pmcid = _pmcid_from(ef.get(p), esum.get(p))
+            if pmcid: pmcids.append(pmcid)
         if pmcids:
             pmc_secs = epmc_fetch_fulltexts(pmcids)
             for p in pmids:
                 fb = ef.get(p, {})
-                pmcid = fb.get("pmcid") or (esum.get(p, {}) or {}).get("pmcid") or ""
+                pmcid = _pmcid_from(fb, esum.get(p))
                 if pmcid and pmc_secs.get(pmcid):
                     fb2 = dict(fb); fb2["sections"] = (fb.get("sections") or []) + pmc_secs[pmcid]; ef[p] = fb2
 
