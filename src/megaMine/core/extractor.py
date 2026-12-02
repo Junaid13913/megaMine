@@ -1288,8 +1288,17 @@ def section_sentence_hits(title: str, sections: List[Tuple[str,str]], genes: Ite
                             candidates.append((evidence_priority(et), sent.strip(), g, d, et))
         if candidates:
             candidates.sort(key=lambda x: x[0], reverse=True)
-            prio, sent, g, d, et = candidates[0]
-            yield sec, sent, g, d, et
+            # v2.2: keep EVERY gene–drug sentence, not only the highest-priority one per section;
+            # keeping one discarded ~60% of mutation evidence (B2 diagnosis).
+            seen = set()
+            for i, (prio, sent, g, d, et) in enumerate(candidates):
+                # always keep the best sentence; extra sentences only if they report evidence
+                if i > 0 and et in ("background", "review"):
+                    continue
+                if (sent, g, d) in seen:
+                    continue
+                seen.add((sent, g, d))
+                yield sec, sent, g, d, et
 
 def short_cancer_name(cancer_type: str) -> str:
     if not cancer_type: return ""
