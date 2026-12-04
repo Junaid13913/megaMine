@@ -1087,13 +1087,32 @@ def extract_mutation_signals(text: str) -> Tuple[set, set, List[Tuple[int,str]]]
 def _strip_gene_suffix(g: str) -> str:
     return re.sub(r"\s+(alpha|beta)$", "", g, flags=re.I)
 
+from functools import lru_cache as _lru_cache
+
+
+def _fold_for_prefilter(text: str) -> str:
+    """Lower-case text for a cheap substring pre-check. Maps the four non-ASCII letters that
+    re.IGNORECASE treats as ASCII letters, so the pre-check never skips a real regex match."""
+    return (text.replace("\u0130", "i").replace("\u0131", "i")
+                .replace("\u017f", "s").replace("\u212a", "k").lower())
+
+
+@_lru_cache(maxsize=None)
+def _near_pat(gene: str):
+    g = re.escape(gene)
+    return re.compile(rf"\b{g}(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b"
+                      rf"|\bfusions?\s+(?:of|involving|with)\s+{g}\b", re.I)
+
+
+@_lru_cache(maxsize=None)
+def _fusion_suffix_pat(g: str):
+    return re.compile(rf"\b{re.escape(g)}(?:\s+(alpha|beta))?\b(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b", re.I)
+
+
 def _fusion_near_gene(gene: str, text: str) -> bool:
     """True only if 'fusion' is attached to this gene, e.g. 'EGFR fusion',
     'EGFR-RAD51 fusion', 'fusions involving EGFR' - not merely nearby."""
-    g = re.escape(gene)
-    pat = (rf"\b{g}(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b"
-           rf"|\bfusions?\s+(?:of|involving|with)\s+{g}\b")
-    return bool(re.search(pat, text or "", re.I))
+    return bool(_near_pat(gene).search(text or ""))
 
 
 def canonical_fusions_hgnc(text: str, registry: GeneRegistry) -> List[Tuple[str, List[str]]]:
@@ -1113,9 +1132,13 @@ def canonical_fusions_hgnc(text: str, registry: GeneRegistry) -> List[Tuple[str,
         elif a_ok ^ b_ok:
             valid = a if a_ok else b
             out.append(("", [valid]))
+    t_low = _fold_for_prefilter(text or "")
+    if "fusion" not in t_low:          # the pattern needs the word 'fusion': nothing can match
+        return out
     for g in list(registry.symbols):
-        pat = rf"\b{re.escape(g)}(?:\s+(alpha|beta))?\b(?:[-/:][A-Za-z0-9]+){{0,2}}[-\s]+(?:gene\s+)?fusions?\b"
-        if re.search(pat, text or "", re.I):
+        if g.lower() not in t_low:     # the gene must appear in the text to match
+            continue
+        if _fusion_suffix_pat(g).search(text or ""):
             out.append(("", [g]))
     return out
 

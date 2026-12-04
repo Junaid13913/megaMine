@@ -1338,7 +1338,7 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
                         ).upper()
         if not qg: return False
         return (bm == qg or
-                re.search(rf"\\b{re.escape(qg)}\\b", sent) is not None)
+                re.search(rf"\b{re.escape(qg)}\b", sent) is not None)
 
     combined["query_gene_relation_valid"] = combined.apply(
         query_gene_relation_valid, axis=1)

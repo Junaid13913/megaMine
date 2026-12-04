@@ -16,3 +16,22 @@ Modules:
 
 __version__ = "2.0.0"
 __author__  = "Muhammad Junaid"
+
+
+# --- v2.3: reproducible output --------------------------------------------------------------
+# Python randomises the order of sets between runs (hash seed). megaMine builds some choices
+# from sets (e.g. which gene row survives when a sentence names several genes), so without a
+# fixed seed two runs on the same papers could differ in a few rows. When megaMine is started
+# from its terminal commands we restart once with a fixed seed, so the same input always gives
+# the same output.
+def _megamine_fix_hash_seed():
+    import os, sys
+    if os.environ.get("PYTHONHASHSEED") == "0":
+        return
+    if os.path.basename(sys.argv[0] or "") not in {"megaMine", "megaMine-extract", "megaMine-maf"}:
+        return
+    os.environ["PYTHONHASHSEED"] = "0"
+    os.execv(sys.executable, [sys.executable] + sys.argv)
+
+
+_megamine_fix_hash_seed()
