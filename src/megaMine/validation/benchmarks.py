@@ -1,4 +1,7 @@
 """
+LEGACY (v2.0 pilot evaluation). Not used by the megaMine commands or by the manuscript;
+see benchmarks/ for the current evaluation. Kept for transparency.
+
 benchmarks.py — megaMine v2.0
 Benchmarking Module
 

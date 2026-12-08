@@ -1,6 +1,10 @@
 # megaMine
 
-**Literature evidence for precision oncology, from PubMed, in one command.**
+[![tests](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml/badge.svg)](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml)
+![python](https://img.shields.io/badge/python-3.9%2B-0a7d72)
+<!-- DOI badge added after Zenodo assigns it -->
+
+**Literature evidence for precision oncology, from PubMed.**
 
 megaMine reads PubMed abstracts and pulls out *gene – drug – cancer* evidence: which drug was
 tested for which altered gene in which cancer, and whether the paper reports benefit (efficacy)
@@ -26,8 +30,10 @@ You need Python 3.9 or newer.
 ```bash
 conda create -n megamine python=3.11 -y
 conda activate megamine
-pip install "git+https://github.com/Junaid13913/megaMine.git"
+pip install "git+https://github.com/Junaid13913/megaMine.git@v2.4.0"
 ```
+
+To reproduce the paper exactly, install the frozen version instead: `...megaMine.git@v2.3-benchmark`.
 
 ## First run
 
@@ -36,6 +42,9 @@ megaMine setup      # asks for your email (required by NCBI) and an optional NCB
 megaMine doctor     # checks that everything works
 megaMine demo       # a short example patient (invented data), opens the report when done
 ```
+
+You need an internet connection (PubMed, HGNC, ClinicalTrials.gov). Run time grows with the number of
+papers searched; an NCBI API key makes every run faster.
 
 Your settings are saved in `~/.config/megamine/config.json`, readable only by you.
 A free NCBI API key makes runs faster: <https://account.ncbi.nlm.nih.gov/settings/> → *API Key Management*.
@@ -113,7 +122,8 @@ Outputs are reproducible: the same input gives the same output (fixed hash seed)
 
 ## How it works (short)
 
-1. **Search** PubMed (newest first, optional per-year sampling) and fetch abstracts.
+1. **Search** PubMed and fetch abstracts (newest first, or spread over the years with `--year-binned`;
+   patient reports always spread them).
 2. **Normalise** genes to HGNC symbols and drugs to a ChEMBL-based vocabulary (2,305 drugs, 20,823 synonyms).
 3. **Pair** genes, drugs and cancers that occur in the same sentence and classify the sentence as efficacy,
    resistance, review or background with transparent rules.
@@ -132,12 +142,18 @@ extraction unchanged.
 ## Tests
 
 ```bash
-pip install pytest && pytest -q
+git clone https://github.com/Junaid13913/megaMine.git && cd megaMine
+pip install -e ".[test]" && pytest -q      # runs offline
 ```
 
 ## Citation
 
-Junaid M. *megaMine: …* (manuscript in preparation). Software DOI: added at release (Zenodo).
+If you use megaMine, please cite the software (see `CITATION.cff`; the Zenodo DOI is added at release)
+and the manuscript (in preparation).
+
+## License
+
+See `LICENSE`.
 
 ## Author
 

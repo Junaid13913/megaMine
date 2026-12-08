@@ -1,40 +1,32 @@
-# megaMine Changelog
+# Changelog
 
-## v2.0.0 (in development)
+## v2.4.0 — 2026-12-08
+Everyday-use release. **Extraction is identical to v2.3-benchmark.**
 
-### New Features
-- LLM verification layer — rule-based candidates verified by 
-  lightweight LLM (BioGPT / API-based) with confidence score
-- Temporal evidence tracking — shows how efficacy/resistance 
-  balance shifts over time per gene-drug-cancer triplet
-- Contradiction detection — flags triplets with conflicting 
-  efficacy and resistance signals
-- Knowledge graph export — outputs as NetworkX graph 
-  with --output-graph flag
-- ClinicalTrials.gov linkage — links extracted pairs to trials
-- Gold standard validation — F1/Precision/Recall against 
-  manually curated dataset
-- PubTator3 benchmark comparison table
+- Easy commands: `megaMine setup`, `doctor`, `demo`, `patient`, `search`; settings saved once
+  (`~/.config/megamine/config.json`, private); plain-language error messages.
+- Bundled invented demo patient (KRAS G12C, STK11 Q37*, TP53 R273H).
+- Patient (MAF) report: trials table restored; evidence class follows the final cancer match;
+  temporal-trend and efficacy/resistance agreement section; "OncoKB not queried" wording;
+  verifier described as rule-based; list of drugs named with the gene but not verified;
+  "sentence also mentions resistance" label; megaMine colours.
+- Patient search spreads papers over the publication years (`--newest-only` for the old behaviour),
+  300 papers per variant by default, stricter gene check, non-therapeutic compounds removed.
+- Offline test suite (21 tests) and continuous integration.
 
-### Bug Fixes
-- Fixed --year-binned not honoring per-year cap
-- Fixed export errors being silently suppressed
-- Fixed Python API returning .xlsx when .csv.gz was written
-- Fixed cancer normalization capturing paper titles as cancer names
-- Fixed rate limiting to respect NCBI 10 req/sec limit
+## v2.3-benchmark — 2026-11
+Frozen version used for every result in the manuscript.
 
-### Improvements  
-- Expanded default drug whitelist (500+ drugs)
-- Added --list-cancers flag
-- Renamed conclusion to auto_conclusion (clarity)
-- Added runtime and memory benchmark table
-- Added --llm-verify flag to enable verification layer
-- Added --output-graph flag for knowledge graph export
+- About 5x faster fusion detection with identical output.
+- Deterministic output (fixed Python hash seed when started from the terminal commands).
+- Patient pipeline gene-gate regular-expression fix.
 
-## v1.0.0 (submitted to CSJB 2025)
-- Initial public release
-- Rule-based gene-drug-cancer extraction from PubMed
-- HGNC-validated gene recognition
-- Context-aware evidence typing
-- TMB/MSI/immune feature extraction
-- Driver mode and therapy mode
+## v2.2-benchmark
+- Keep every evidence-bearing gene–drug sentence (the best sentence is always kept).
+
+## v2.1-benchmark
+- Network retries in the benchmark scripts.
+
+## v2.0
+- Temporal tracking, contradiction detection, ClinicalTrials.gov linkage, knowledge-graph export,
+  patient (MAF) pipeline, HTML reports, ChEMBL drug vocabulary.
