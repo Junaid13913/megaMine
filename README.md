@@ -15,7 +15,7 @@ On top of the extracted evidence it can
 - track how evidence for a gene-drug pair changes over time (e.g. resistance appearing),
 - flag gene-drug pairs where papers disagree (efficacy vs resistance),
 - link drugs to ClinicalTrials.gov,
-- build a gene–drug–cancer knowledge graph,
+- build a gene-drug-cancer knowledge graph,
 - make a **patient report** from a tumour mutation file (MAF), and
 - write everything to Excel and a stand-alone HTML report.
 
