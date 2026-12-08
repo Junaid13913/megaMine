@@ -1,5 +1,5 @@
 """
-megaMine v2.0
+megaMine v2.4 (extraction identical to v2.3-benchmark)
 Hybrid literature mining framework for precision oncology.
 
 Modules:
@@ -14,7 +14,7 @@ Modules:
     validation/benchmarks.py    — system comparison
 """
 
-__version__ = "2.0.0"
+__version__ = "2.4.0"
 __author__  = "Muhammad Junaid"
 
 

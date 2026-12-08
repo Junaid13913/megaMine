@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "megaMine"
-version = "0.1.0"
-description = "Hybrid literature mining for precision oncology — gene-drug-cancer evidence extraction, temporal tracking, contradiction detection, and knowledge graph export."
+version = "2.4.0"
+description = "Literature evidence for precision oncology: gene-drug-cancer evidence from PubMed, resistance tracking, contradictions, trials, knowledge graph and patient (MAF) reports."
 authors = [
   { name = "Muhammad Junaid", email = "junaidm@ajou.ac.kr" }
 ]
@@ -27,6 +27,9 @@ dependencies = [
   "biopython>=1.79",
 ]
 
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
 [project.scripts]
 megaMine = "megaMine.core.main_pipeline:main"
 megaMine-extract = "megaMine.core.extractor:main"
@@ -43,4 +46,4 @@ Homepage = "https://github.com/Junaid13913/megaMine"
 Repository = "https://github.com/Junaid13913/megaMine"
 
 [tool.setuptools.package-data]
-"megaMine" = ["data/*.json", "data/*.txt"]
+"megaMine" = ["data/*.json", "data/*.txt", "data/*.maf"]

@@ -49,3 +49,6 @@ demo_data/
 maf_demo/
 demo_patient.maf
 *.maf
+
+# bundled demo (invented data) must stay in the package
+!src/megaMine/data/demo_patient.maf

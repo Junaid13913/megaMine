@@ -1801,6 +1801,13 @@ def main():
     ap.add_argument("--drug-whitelist", default=None, help="Optional drug list file (.txt lines or .csv name column)")
     ap.add_argument("--exclude-predatory-publishers", default=None,
                     help="Optional file with publisher names to exclude (one per line, case-insensitive, partial match)")
+    try:   # fill --email / --ncbi-api-key / --hgnc-cache from `megaMine setup` when not given
+        import sys
+        from megaMine import cli as _cli
+        sys.argv = _cli.fill_from_config(sys.argv, {"--email": "email", "--ncbi-api-key": "ncbi_api_key",
+                                                    "--hgnc-cache": "hgnc_cache"})
+    except Exception:
+        pass
     args = ap.parse_args()
 
     print("🔁 Fetching HGNC Approved genes…")

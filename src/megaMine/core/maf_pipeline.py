@@ -26,6 +26,7 @@ AUTHORS: Muhammad Junaid — APML, Ajou University, Department of Biomedical Sci
 """
 
 import os, sys, time, json, argparse, ssl, re
+import datetime as _dt
 import urllib.request, urllib.parse
 import pandas as pd
 import numpy as np
@@ -157,9 +158,11 @@ COMUTATION_HYPOTHESES = [
         "genes":{"NF1","KRAS","NRAS","HRAS"}, "min_hits":1,
         "effect":"RAS_PATHWAY_HYPOTHESIS",
         "drug":"MEK inhibitor",
-        "note":("HYPOTHESIS ONLY: RAS pathway activation — MEK inhibitors have "
-                "shown activity in some NF1-mutant NSCLC studies but not validated "
-                "as a biomarker."),
+        "note":("HYPOTHESIS ONLY: RAS-pathway alteration (NF1/KRAS/NRAS/HRAS). MEK inhibition "
+                "has been studied in RAS-pathway-altered lung cancer, alone or in combination, "
+                "but a RAS-pathway alteration is not a validated biomarker for MEK inhibitors. "
+                "Allele-specific inhibitors (e.g. for KRAS G12C) are covered by the literature "
+                "evidence above, not by this hypothesis."),
         "confidence":"Low — exploratory",
         "refs":"Manchado 2016 Nature",
     },
@@ -662,9 +665,18 @@ def build_patient_drug_ranking(verified_df:pd.DataFrame,
 
 def build_html_report(summary, combined, ranked, patient_drug_ranking,
                        comutations, patient_id, cancer, oncokb_data,
-                       out_path, trials_df=None):
+                       out_path, trials_df=None, trend_df=None, contra_df=None):
     """Professional clinical genomics report."""
     import re as _re
+    from megaMine import __version__ as _mm_version
+    def _col(row, *names, default=""):
+        """First non-empty value among several possible column names (module outputs were renamed over time)."""
+        for n in names:
+            v = row.get(n, None)
+            if v is not None and str(v) not in ("", "nan", "None"):
+                return v
+        return default
+    oncokb_used = any(str(v.get("label", "")) != "No token" for v in (oncokb_data or {}).values())
     ev_col = "final_evidence_type" if "final_evidence_type" in combined.columns else "evidence_type"
 
     n_variants     = len(summary)
@@ -685,11 +697,20 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
          (summary.get("oncokb_variant_exist", False)!=True) &
          (summary.get("oncokb_allele_exist",  False)!=True)).sum())
 
+    oncokb_line = (f"OncoKB: {n_exact_allele} exact allele · {n_variant_class} variant/class · {n_gene_only} gene-only"
+                   if oncokb_used else
+                   "OncoKB was not queried (no ONCOKB_TOKEN set). Annotation columns show “Unknown”; "
+                   "literature evidence below is unaffected.")
+    exact_tile = (f'<div class="summary-item"><span class="summary-label">OncoKB exact allele</span>'
+                  f'<span class="summary-value">{n_exact_allele}</span></div>' if oncokb_used else
+                  '<div class="summary-item"><span class="summary-label">OncoKB</span>'
+                  '<span class="summary-value" style="font-size:13px">not queried</span></div>')
+
     # Variant overview rows
     var_rows = ""
     for _, r in summary.iterrows():
         clon   = r.get("vaf_clonality","LowVAF")
-        clon_c = {"Clonal":"#2f6b4f","Subclonal":"#8a5a16","LowVAF":"#9b3a3a"}.get(clon,"#4b5563")
+        clon_c = {"Clonal":"#0a7d72","Subclonal":"#8a5a16","LowVAF":"#7a736c"}.get(clon,"#57514b")
         var_rows += (
             f"<tr>"
             f"<td><strong>{r['gene']}</strong></td>"
@@ -697,7 +718,7 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             f"<td>{r.get('VAF',0):.3f}</td>"
             f"<td style='color:{clon_c};font-weight:600'>{clon}</td>"
             f"<td>{r.get('alteration_class','')}</td>"
-            f"<td style='font-size:10.5px'>{r.get('oncokb_annotation_status', r.get('oncokb_match_label','')) or '—' or '—'}</td>"
+            f"<td style='font-size:10.5px'>{('Not queried (no token)' if not oncokb_used else (r.get('oncokb_annotation_status', r.get('oncokb_match_label','')) or '—'))}</td>"
             f"<td style='text-align:center'>{r.get('total_papers',0)}</td>"
             f"<td style='text-align:center'>{r.get('relation_verified_rows',r.get('verified_rows',0))}</td>"
             f"</tr>"
@@ -723,9 +744,13 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
         variant_m= bool(r.get("oncokb_variant_exist",False))
         gene_m   = bool(r.get("oncokb_gene_exist",False))
         is_err   = "unavailable" in str(ok_ml).lower() or "error" in str(ok_ml).lower()
+        no_token = "no oncokb token" in str(ok_ml).lower() or not oncokb_used
 
         # Annotation status
-        if is_err:
+        if no_token:
+            ann_cls,ann_txt = "annotation-gene","OncoKB not queried (no token)"
+            is_err = True
+        elif is_err:
             ann_cls,ann_txt = "annotation-gene","OncoKB unavailable"
         elif allele_m:
             ann_cls,ann_txt = "annotation-exact","Exact allele recognized"
@@ -786,8 +811,9 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             app_notes.append("KEAP1 loss-of-function has conflicting IO evidence in NSCLC.")
         if gene=="POLE":
             app_notes.append("POLE mutation oncogenicity is Unknown. Hypermutator relevance requires TMB assessment.")
-        if gene=="MET":
-            app_notes.append("MET p.P325T is not a classical exon-14 skipping event; MET inhibitor applicability is uncertain.")
+        if gene=="MET" and altcls not in ("splice",) and "exon 14" not in str(variant).lower() \
+                and str(variant) not in ("", "nan", "None"):
+            app_notes.append(f"MET {variant} is not a classical exon-14 skipping event; MET inhibitor applicability is uncertain.")
         app_note = " ".join(app_notes) if app_notes else "No specific applicability notes."
 
         # Evidence rows
@@ -806,8 +832,7 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             pmid     = dr.get("pmid","")
             is_res   = bool(dr.get("is_resistance",False))
             cancer_m = bool(dr.get("patient_cancer_match",False))
-            ev_class = dr.get("evidence_class",
-                              classify_evidence(tier, cancer_m, is_res))
+            ev_class = classify_evidence(tier, cancer_m, is_res)
             sent     = str(dr.get("summary_sentence",""))[:280]
             study    = dr.get("study_design", dr.get("study_type","")) or ""
             study    = "—" if not study or str(study).strip() in ("nan","None","") else str(study)
@@ -901,20 +926,25 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
   {ev_table_html}
 </article>"""
 
-    # Trials
+    # Trials (column names differ between module versions: read either)
     if trials_df is not None and len(trials_df)>0:
         t_rows = ""
         for _, tr in trials_df.iterrows():
-            phase = tr.get("highest_phase","") or ""
-            n_t   = tr.get("n_trials","") or 0
+            phase = _col(tr, "highest_trial_phase", "highest_phase")
+            phase = _re.sub(r"(?i)^phase\s*", "Phase ", str(phase)).replace("/PHASE", "/").replace("EARLY_", "Early ") if phase else phase
+            n_t   = _col(tr, "n_trials_display", "n_trials", default=0)
             if not phase or str(n_t) in ("0",""): continue
+            nct   = _col(tr, "top_trial_nct")
+            nct_html = (f"<a href='https://clinicaltrials.gov/study/{nct}' target='_blank'>{nct}</a>" if nct else "—")
             t_rows += (
                 f"<tr>"
-                f"<td><strong>{tr.get('drug','') or tr.get('drug_primary','')}</strong></td>"
-                f"<td>{tr.get('gene','') or tr.get('biomarker','')}</td>"
-                f"<td>{tr.get('cancer_type','') or tr.get('canonical_cancer_type','')}</td>"
+                f"<td><strong>{_col(tr, 'drug', 'drug_primary')}</strong></td>"
+                f"<td>{_col(tr, 'top_biomarker_in_query', 'gene', 'biomarker', default='—')}</td>"
+                f"<td>{_col(tr, 'cancer_type', 'canonical_cancer_type')}</td>"
                 f"<td>{phase}</td><td>{n_t}</td>"
-                f"<td style='color:#9b3a3a'>{tr.get('n_failed',0)}</td>"
+                f"<td>{_col(tr, 'n_active_trials', default=0)}</td>"
+                f"<td>{_col(tr, 'n_terminated_withdrawn', 'n_failed_trials', 'n_failed', default=0)}</td>"
+                f"<td>{nct_html}</td>"
                 f"</tr>"
             )
         if t_rows:
@@ -922,20 +952,55 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
                 "<div class='table-wrap'>"
                 "<table class='clinical-table'>"
                 "<thead><tr><th>Drug</th><th>Gene</th><th>Cancer</th>"
-                "<th>Highest phase</th><th>Total trials</th><th>Failed/terminated</th>"
-                "</tr></thead><tbody>" + t_rows + "</tbody></table></div>"
+                "<th>Highest phase</th><th>Total trials</th><th>Active</th><th>Terminated/withdrawn</th>"
+                "<th>Highest-phase trial</th>"
+                "</tr></thead><tbody>" + t_rows + "</tbody></table>"
+                "<p class='table-footnote'>Trials found on ClinicalTrials.gov for each drug–cancer pair "
+                "(with the gene in the query). Terminated or withdrawn does not mean the drug failed.</p></div>"
             )
         else:
             trials_html = '<div class="empty-state">No trials with confirmed phase information were identified.</div>'
     else:
         trials_html = '<div class="empty-state">No complete ClinicalTrials.gov linkage was identified for the relation-verified evidence.</div>'
 
+    # Temporal trends + contradictions (computed in the pipeline; previously only printed)
+    def _count_table(df, col, title):
+        if df is None or len(df) == 0 or col not in df.columns:
+            return f'<div class="empty-state">{title}: not available.</div>'
+        vc = df[col].astype(str).value_counts()
+        cells = " · ".join(f"{k.replace('_', ' ')}: <strong>{v}</strong>" for k, v in vc.items())
+        return f'<div style="font-size:11.5px;margin-bottom:8px">{title} ({len(df)} gene–drug–cancer triplets): {cells}</div>'
+    def _detail_rows(df, col, skip=("insufficient_data",)):
+        if df is None or len(df) == 0 or col not in df.columns:
+            return ""
+        d = df[~df[col].astype(str).isin(skip)]
+        if len(d) == 0:
+            return ""
+        keys = [c for c in ("biomarker", "drug_primary", "canonical_cancer_type") if c in d.columns]
+        rows = "".join("<tr>" + "".join(f"<td>{r.get(k, '')}</td>" for k in keys) +
+                       f"<td>{str(r.get(col, '')).replace('_', ' ')}</td></tr>" for _, r in d.head(15).iterrows())
+        names = {"biomarker": "Gene", "drug_primary": "Drug", "canonical_cancer_type": "Cancer"}
+        head = "".join(f"<th>{names.get(k, k)}</th>" for k in keys)
+        return ("<div class='table-wrap' style='margin-bottom:10px'><table class='clinical-table'><thead><tr>"
+                f"{head}<th>Result</th></tr></thead><tbody>{rows}</tbody></table></div>")
+    trend_col  = next((c for c in ("temporal_trend", "trend") if trend_df is not None and c in trend_df.columns), "temporal_trend")
+    contra_col = next((c for c in ("contradiction_flag", "contradiction_status") if contra_df is not None and c in contra_df.columns), "contradiction_flag")
+    trends_html = (_count_table(trend_df, trend_col, "Temporal trend") + _detail_rows(trend_df, trend_col) +
+                   _count_table(contra_df, contra_col, "Efficacy vs resistance agreement") + _detail_rows(contra_df, contra_col) +
+                   '<p style="font-size:10.5px;color:var(--slate-500)">“Insufficient data” means too few papers per year '
+                   'for a trend, or too few papers per direction to judge agreement — common for a single patient run.</p>')
+
     # Hypotheses
+    _HYP_NAMES = {"IO_SENSITIZER_HYPOTHESIS": "immunotherapy sensitivity hypothesis",
+                  "HYPERMUTATOR_CANDIDATE": "hypermutator candidate",
+                  "dMMR_CANDIDATE": "mismatch-repair deficiency candidate",
+                  "HRD_CANDIDATE": "homologous-recombination deficiency candidate",
+                  "RAS_PATHWAY_HYPOTHESIS": "RAS pathway hypothesis"}
     hyp_items = ""
     for c in comutations:
         hyp_items += (
             f"<div class='hypothesis-item'>"
-            f"<div class='hypothesis-title'>{c['pattern']} — {c['effect']}</div>"
+            f"<div class='hypothesis-title'>{c['pattern']} — {_HYP_NAMES.get(str(c['effect']), str(c['effect']).replace('_', ' '))}</div>"
             f"<div class='hypothesis-note'>"
             f"<strong>Suggested context:</strong> {c['drug']}<br>"
             f"<strong>Confidence:</strong> {c.get('confidence','Low')}<br>"
@@ -953,7 +1018,7 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             ("1","Gene normalization","Gene normalized against HGNC approved symbol list (44,597 genes)"),
             ("2","Drug normalization","Drug normalized via ChEMBL vocabulary (Zdrazil et al. 2024): 2,305 drugs + 20,823 brand name/synonym mappings"),
             ("3","Relation check","Query gene and drug required in evidence relation; gene-absent rows rejected"),
-            ("4","Negation/speculation","Negated or speculative statements excluded by offline LLM verifier"),
+            ("4","Negation/speculation","Negated or speculative statements excluded by the offline rule-based verifier"),
             ("5","Evidence specificity","Graded: exact alteration (1.00), alteration class (0.75), gene-level (0.45)"),
             ("6","Cancer context","Classified as same-cancer or cross-cancer using normalized aliases"),
             ("7","OncoKB annotation","Separated by exact-allele, broader variant/class, gene-only, or no match"),
@@ -961,15 +1026,16 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
     ])
 
     CSS = """
-:root{--navy-900:#17324d;--navy-700:#28506f;--slate-900:#1f2933;--slate-700:#4b5563;
---slate-500:#6b7280;--slate-300:#d1d5db;--slate-200:#e5e7eb;--slate-100:#f3f4f6;
---slate-050:#f8fafc;--white:#ffffff;--green-700:#2f6b4f;--green-100:#e8f3ed;
---amber-700:#8a5a16;--amber-100:#fbf3df;--red-700:#9b3a3a;--red-100:#f8e8e8;
---blue-700:#315f8c;--blue-100:#eaf1f8;}
+/* megaMine palette: teal (efficacy), ochre (resistance/caution), plum (related), warm greys */
+:root{--navy-900:#0e4f4a;--navy-700:#1d6e66;--slate-900:#2b2724;--slate-700:#57514b;
+--slate-500:#7a736c;--slate-300:#d8d3cc;--slate-200:#e7e3dd;--slate-100:#f2efeb;
+--slate-050:#faf8f6;--white:#ffffff;--green-700:#0a7d72;--green-100:#e3f2ef;
+--amber-700:#8a5a16;--amber-100:#fbf3df;--red-700:#9a6212;--red-100:#f6ead3;
+--blue-700:#6b4778;--blue-100:#f1e9f3;}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Inter,"Source Sans 3","Segoe UI",Helvetica,Arial,sans-serif;
-background:#eef1f4;color:var(--slate-900);font-size:13px;line-height:1.55}
-a{color:var(--blue-700)}
+background:#f1efec;color:var(--slate-900);font-size:13px;line-height:1.55}
+a{color:var(--navy-700)}
 code{font-family:"SFMono-Regular",Consolas,monospace}
 .report-shell{max-width:1180px;margin:28px auto;background:var(--white);
 border:1px solid var(--slate-200);box-shadow:0 4px 18px rgba(15,23,42,0.08)}
@@ -1078,9 +1144,9 @@ a{color:inherit;text-decoration:none}
 
 <header class="report-header">
   <div>
-    <div class="eyebrow">Precision Oncology Evidence Report · Confidential</div>
+    <div class="eyebrow">Precision Oncology Evidence Report · Research use only</div>
     <h1 class="report-title">Patient-Guided Literature Evidence Report</h1>
-    <div class="report-subtitle">Generated by megaMine v2.0 · APML, Ajou University, Department of Biomedical Sciences</div>
+    <div class="report-subtitle">Generated by megaMine v{_mm_version} · APML, Ajou University, Department of Biomedical Sciences</div>
   </div>
   <div class="report-meta">
     <div><span>Patient ID</span>{patient_id}</div>
@@ -1106,7 +1172,8 @@ a{color:inherit;text-decoration:none}
     (1)&nbsp;exact protein alteration (weight&nbsp;1.00),
     (2)&nbsp;alteration class (0.75),
     (3)&nbsp;gene-level (0.45).
-    Records normalized, deduplicated, and verified by offline LLM.
+    Records normalized, deduplicated, and checked by megaMine's offline rule-based verifier
+    (relation, negation and speculation checks; no external language model is used).
     OncoKB queried per patient protein alteration; annotations classified as
     exact-allele, broader variant/class, gene-only, or no match.
     VAF is a clonality confidence modifier, not a primary actionability tier. Patient-level drug ranking is derived from same-cancer verified evidence only; cross-cancer evidence is reported separately and is not included in the ranking.
@@ -1121,10 +1188,10 @@ a{color:inherit;text-decoration:none}
     <div class="summary-item"><span class="summary-label">Relation verified</span><span class="summary-value">{n_rel_verified}</span></div>
     <div class="summary-item"><span class="summary-label">Same-cancer evidence</span><span class="summary-value">{n_same_cancer}</span></div>
     <div class="summary-item"><span class="summary-label">Cross-cancer evidence</span><span class="summary-value">{n_cross_cancer}</span></div>
-    <div class="summary-item"><span class="summary-label">Exact allele matches</span><span class="summary-value">{n_exact_allele}</span></div>
+    {exact_tile}
   </div>
   <div style="margin-top:8px;font-size:11px;color:var(--slate-500)">
-    OncoKB: {n_exact_allele} exact allele · {n_variant_class} variant/class · {n_gene_only} gene-only
+    {oncokb_line}
   </div>
 </section>
 
@@ -1155,8 +1222,13 @@ a{color:inherit;text-decoration:none}
   {trials_html}
 </section>
 
+<section class="report-section" style="padding-top:0">
+  <div class="section-heading"><h2>Evidence Over Time and Agreement</h2></div>
+  {trends_html}
+</section>
+
 <section class="report-section" style="padding-top:0;background:var(--slate-050);border-top:1px solid var(--slate-300)">
-  <div class="section-heading"><h2>Exploratory Co-mutation Hypotheses</h2></div>
+  <div class="section-heading"><h2>Exploratory Pathway Hypotheses</h2></div>
   <div style="margin-bottom:10px;padding:8px 10px;background:var(--amber-100);
        border-left:3px solid var(--amber-700);font-size:11.5px;color:#5f4a27">
     Exploratory hypotheses are not validated therapeutic biomarkers and are not included in patient-level evidence ranking.
@@ -1185,7 +1257,7 @@ a{color:inherit;text-decoration:none}
 </section>
 
 <footer class="report-footer">
-  <div>megaMine v2.0 · Patient-guided literature evidence synthesis · APML, Ajou University, Department of Biomedical Sciences, Department of Biomedical Sciences</div>
+  <div>megaMine v{_mm_version} · Patient-guided literature evidence synthesis · APML, Ajou University, Department of Biomedical Sciences</div>
   <div>Research use only · Not for direct clinical decision-making · OncoKB © MSK (oncokb.org)</div>
 </footer>
 
@@ -1199,8 +1271,10 @@ a{color:inherit;text-decoration:none}
 
 
 def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
-                     hgnc_cache, vaf_min=0.0, max_records=50,
-                     top_drugs=3, years="2018-2024"):
+                     hgnc_cache, vaf_min=0.0, max_records=150,
+                     top_drugs=3, years=None, open_report=True):
+    if not years:
+        years = f"2005-{_dt.date.today().year}"
 
     # FIX: token from env var only
     oncokb_token = os.environ.get("ONCOKB_TOKEN","")
@@ -1215,7 +1289,7 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
     patient_id = Path(maf_path).stem
 
     print("="*65)
-    print("MEGAMINE v2.0 — MAF EVIDENCE SYNTHESIS PIPELINE v4")
+    print(f"megaMine v{__import__('megaMine').__version__} — MAF evidence synthesis pipeline")
     print(f"Patient: {patient_id} | Cancer: {cancer}")
     print(f"OncoKB: {'enabled' if oncokb_token else 'disabled (export ONCOKB_TOKEN=...)'}")
     print("="*65)
@@ -1405,6 +1479,14 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
         else:
             df_obj["patient_cancer_match"] = False
 
+    # evidence class depends on the cancer match, so (re)compute it now that the match is known
+    for df_obj in (combined, verified):
+        if len(df_obj):
+            df_obj["evidence_class"] = df_obj.apply(lambda r: classify_evidence(
+                str(r.get("evidence_tier", "gene_level")),
+                bool(r.get("patient_cancer_match", False)),
+                bool(r.get("is_resistance", False))), axis=1)
+
     cancer_matched = verified[verified["patient_cancer_match"]==True].copy()
     cross_cancer   = verified[verified["patient_cancer_match"]==False].copy()
     print(f"  Cancer-matched: {len(cancer_matched)} | Cross-cancer: {len(cross_cancer)}")
@@ -1509,6 +1591,7 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
     # ── Clinical trials linkage ──────────────────────────────
     print("\n[Step] Linking to ClinicalTrials.gov...")
     trials_df = pd.DataFrame()
+    trend_df, contra_df = pd.DataFrame(), pd.DataFrame()
     try:
         for mod in list(sys.modules.keys()):
             if "megaMine" in mod: del sys.modules[mod]
@@ -1521,8 +1604,9 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
                 _, trend_df = run_temporal_analysis(combined)
                 contra_df   = run_contradiction_detection(combined,
                                   profile_df=trend_df)
-            except Exception:
-                contra_df = pd.DataFrame()
+            except Exception as e:
+                print(f"  Temporal/contradiction analysis skipped: {e}")
+                trend_df, contra_df = pd.DataFrame(), pd.DataFrame()
 
             trials_df = run_trials_linkage(
                 verified,
@@ -1530,13 +1614,10 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
                 dry_run=False,
             )
             n_trials = len(trials_df)
-            if n_trials > 0 and "highest_phase" in trials_df.columns:
-                n_active = int(
-                    (trials_df["highest_phase"].fillna("") != "").sum())
-            else:
-                n_active = 0
-            print(f"  Linked {n_trials} drug-gene pairs | "
-                  f"Active trials: {n_active}")
+            n_active = (int(pd.to_numeric(trials_df["n_active_trials"], errors="coerce").fillna(0).sum())
+                        if n_trials > 0 and "n_active_trials" in trials_df.columns else 0)
+            print(f"  Linked {n_trials} drug-cancer pairs | "
+                  f"Active (recruiting/ongoing) trials: {n_active}")
         else:
             print("  No verified evidence for trial linkage")
     except Exception as e:
@@ -1555,6 +1636,10 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
         pd.DataFrame(comutations).to_excel(xl, sheet_name="CoMutation_Hypotheses", index=False)
         if len(trials_df)>0:
             trials_df.to_excel(xl, sheet_name="ClinicalTrials", index=False)
+        if len(trend_df)>0:
+            trend_df.to_excel(xl, sheet_name="Temporal_Trends", index=False)
+        if len(contra_df)>0:
+            contra_df.to_excel(xl, sheet_name="Contradictions", index=False)
         if len(cross_cancer)>0:
             cross_cancer.to_excel(xl, sheet_name="CrossCancer_Evidence", index=False)
         pd.DataFrame([{
@@ -1565,7 +1650,7 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
             "n_cancer_matched": len(cancer_matched),
             "n_cross_cancer":   len(cross_cancer),
             "n_trial_pairs":    len(trials_df),
-            "version":          "megaMine_v2.0.0",
+            "version":          f"megaMine_v{__import__('megaMine').__version__}",
         }]).to_excel(xl, sheet_name="RunInfo", index=False)
     print(f"✅ Excel: {out_xlsx}")
 
@@ -1573,10 +1658,15 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
     build_html_report(df_summary, combined, ranked,
                       patient_drug_ranking, comutations,
                       patient_id, cancer, oncokb_data, out_html,
-                      trials_df=trials_df if len(trials_df)>0 else None)
+                      trials_df=trials_df if len(trials_df)>0 else None,
+                      trend_df=trend_df, contra_df=contra_df)
 
-    import subprocess
-    subprocess.Popen(["open", str(out_html)])
+    if open_report and sys.platform == "darwin":       # open the report on a Mac; never fail because of it
+        try:
+            import subprocess
+            subprocess.Popen(["open", str(out_html)])
+        except Exception:
+            pass
     print(f"\n⚠️  Evidence priority scores for literature review only.")
     print(f"   Not a clinical treatment recommendation.")
     return df_summary
@@ -1604,16 +1694,25 @@ Examples:
     parser.add_argument("--ncbi-api-key", default="")
     parser.add_argument("--hgnc-cache",   default="")
     parser.add_argument("--vaf-min",      type=float, default=0.0)
-    parser.add_argument("--max-records",  type=int,   default=50)
+    parser.add_argument("--max-records",  type=int,   default=150,
+                        help="papers per variant, split over the three query tiers (default 150 = 50 per tier; the newest papers are used)")
     parser.add_argument("--top",          type=int,   default=3)
-    parser.add_argument("--years",        default="2018-2024")
+    parser.add_argument("--years",        default=f"2005-{_dt.date.today().year}",
+                        help="publication years, e.g. 2015-2025 (default: 2005 to this year)")
+    parser.add_argument("--no-open",      action="store_true", help="do not open the HTML report when done")
+    from megaMine import cli as _cli
+    sys.argv = _cli.fill_from_config(sys.argv, {"--email": "email", "--ncbi-api-key": "ncbi_api_key",
+                                                "--hgnc-cache": "hgnc_cache"})
+    _tok = _cli.load_config().get("oncokb_token")
+    if _tok:
+        os.environ.setdefault("ONCOKB_TOKEN", _tok)
     args = parser.parse_args()
     run_maf_pipeline(
         maf_path=args.maf, cancer=args.cancer, out_dir=args.out,
         email=args.email, api_key=args.ncbi_api_key,
         hgnc_cache=args.hgnc_cache, vaf_min=args.vaf_min,
         max_records=args.max_records, top_drugs=args.top,
-        years=args.years,
+        years=args.years, open_report=not args.no_open,
     )
 
 if __name__ == "__main__":

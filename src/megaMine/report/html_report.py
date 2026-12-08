@@ -1,9 +1,14 @@
 """
-html_report.py &mdash; megaMine v2.0
+html_report.py &mdash; megaMine
 MultiQC-style HTML Report Generator
 """
 
 import os
+try:
+    from megaMine import __version__ as _MM_V
+except Exception:
+    _MM_V = ""
+_MM_NAME = f"megaMine v{_MM_V}" if _MM_V else "megaMine"
 import sys
 import json
 import html
@@ -395,7 +400,7 @@ def _header(title, run_info):
     if run_info is not None and len(run_info) > 0:
         ri        = run_info.iloc[0]
         query     = str(ri.get("query", ""))
-        version   = str(ri.get("version", "megaMine v2.0"))
+        version   = str(ri.get("version", _MM_NAME))
         generated = datetime.now().strftime("%Y-%m-%d %H:%M")
         n_rows    = str(ri.get("n_rows_all", ri.get("n_rows", "")))
         n_ver     = str(ri.get("n_rows_verified", ""))
@@ -404,7 +409,7 @@ def _header(title, run_info):
   <div class="report-header-grid">
     <div>
       <div class="report-eyebrow">Literature Evidence Synthesis Report</div>
-      <h1 class="report-title">megaMine v2.0 &mdash; Literature Evidence Report</h1>
+      <h1 class="report-title">{_MM_NAME} &mdash; Literature Evidence Report</h1>
       <div class="report-subtitle">APML &middot; Ajou University, Department of Biomedical Sciences &middot; {_h(generated)}</div>
     </div>
     <div class="report-meta">
@@ -416,7 +421,7 @@ def _header(title, run_info):
   </div>
   <div class="disclaimer">
     <strong>Important:</strong>
-    This report presents literature-derived evidence extracted by megaMine v2.0.
+    This report presents literature-derived evidence extracted by {_MM_NAME}.
     It supports expert review and does <strong>not constitute a clinical
     treatment recommendation.</strong>
     All findings require independent validation by a qualified expert.
@@ -454,7 +459,7 @@ window.addEventListener('scroll', () => {{
 }});
 </script>
 <footer class="report-footer">
-  <div>megaMine v2.0 &middot; Literature evidence synthesis &middot; APML, Ajou University</div>
+  <div>{_MM_NAME} &middot; Literature evidence synthesis &middot; APML, Ajou University</div>
   <div>Research use only &middot; Not for direct clinical decision-making</div>
 </footer>
 <script>
@@ -514,10 +519,10 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
     # Auto-generate interpretation summary
     # Get query from run_info safely
     _query = ""
-    _version = "megaMine v2.0"
+    _version = _MM_NAME
     if run_info is not None and len(run_info) > 0:
         _query   = str(run_info.iloc[0].get("query", ""))
-        _version = str(run_info.iloc[0].get("version", "megaMine v2.0"))
+        _version = str(run_info.iloc[0].get("version", _MM_NAME))
     n_strict = int((rows_all["canonical_cancer_type"].fillna("")
                     .str.contains("Non-Small Cell", na=False)).sum()) if (rows_all is not None and "canonical_cancer_type" in rows_all.columns) else 0
     if rows_all is not None and "resistance_evidence" in rows_all.columns:
@@ -532,7 +537,7 @@ def _build_summary(rows_all, rows_ver, trend_ver, contra_ver,
   <p style="font-size:0.82rem;line-height:1.65;color:#1e293b;max-width:100%;">
   This report presents literature-derived evidence for the query:
   <strong>{_h(_query)}</strong>.<br>
-  megaMine v2.0 extracted <strong>{n_all:,} evidence rows</strong> from
+  {_MM_NAME} extracted <strong>{n_all:,} evidence rows</strong> from
   <strong>{n_pmids:,} retrieved publications</strong>.
   After cancer normalization and offline rule-based verification,
   <strong>{n_ver:,} evidence rows</strong> from
@@ -1714,7 +1719,7 @@ def build_html_report(
     trials_path:    Optional[str] = None,
     out_path:       str = "megamine_report.html",
     max_table_rows: int = 300,
-    title:          str = "megaMine v2.0 Evidence Report",
+    title:          str = _MM_NAME + " Evidence Report",
 ) -> str:
     print(f"Building megaMine HTML report...")
     print(f"   Input:  {report_path}")
@@ -1826,7 +1831,7 @@ def main():
     ap.add_argument("--edges",    default=None)
     ap.add_argument("--trials",   default=None)
     ap.add_argument("--out",      default="megamine_report.html")
-    ap.add_argument("--title",    default="megaMine v2.0 Evidence Report")
+    ap.add_argument("--title",    default=_MM_NAME + " Evidence Report")
     ap.add_argument("--max-rows", type=int, default=300)
     args = ap.parse_args()
     build_html_report(

@@ -1,177 +1,144 @@
-# megaMine v2.0
+# megaMine
 
-**Hybrid literature mining for precision oncology.**
+**Literature evidence for precision oncology, from PubMed, in one command.**
 
-megaMine extracts gene–drug–cancer therapeutic evidence from PubMed,
-verifies it with an LLM gate, normalizes cancer labels, tracks temporal
-resistance trends, detects contradictions, links to ClinicalTrials.gov,
-and exports a knowledge graph with an interactive HTML report.
+megaMine reads PubMed abstracts and pulls out *gene – drug – cancer* evidence: which drug was
+tested for which altered gene in which cancer, and whether the paper reports benefit (efficacy)
+or **resistance**. Every result keeps its PubMed ID and the sentence it came from.
 
-> Literature-derived evidence only. Not a clinical treatment recommendation.
+On top of the extracted evidence it can
 
----
+- track how evidence for a gene–drug pair changes over time (e.g. resistance appearing),
+- flag gene–drug pairs where papers disagree (efficacy vs resistance),
+- link drugs to ClinicalTrials.gov,
+- build a gene–drug–cancer knowledge graph,
+- make a **patient report** from a tumour mutation file (MAF), and
+- write everything to Excel and a stand-alone HTML report.
 
-## What it does
-
-Given a PubMed query or patient MAF file, megaMine produces:
-
-- Normalized gene–drug–cancer evidence rows with LLM verification
-- ChEMBL drug vocabulary (2,305 drugs + 20,823 brand name synonyms)
-- 3-tier resistance refinement (observed → context → direct evidence)
-- Temporal trend classification per gene–drug–cancer triplet
-- Contradiction detection with conflict scores
-- ClinicalTrials.gov linkage
-- Knowledge graph (GraphML + CSV) — 417 nodes, 1,562 edges
-- Patient MAF analysis with per-variant drug prioritization
-- Standalone interactive HTML report (no internet required)
+> Research use only. megaMine summarises published literature; it does not give treatment advice.
 
 ---
 
-## Installation
+## Install (5 minutes)
+
+You need Python 3.9 or newer.
 
 ```bash
-conda create -n megamine python=3.9 -y
+conda create -n megamine python=3.11 -y
 conda activate megamine
 pip install "git+https://github.com/Junaid13913/megaMine.git"
 ```
 
----
-
-## Literature mining — Quick start
+## First run
 
 ```bash
-megaMine \
-  --q "EGFR AND erlotinib AND resistance AND NSCLC" \
-  --years 2020-2024 \
-  --max-records 500 \
-  --email "your@email.com" \
-  --ncbi-api-key "YOUR_KEY" \
-  --require-gene-and-drug \
-  --require-known-drug \
-  --year-binned \
-  --out my_run
+megaMine setup      # asks for your email (required by NCBI) and an optional NCBI API key — once
+megaMine doctor     # checks that everything works
+megaMine demo       # a short example patient (invented data), opens the report when done
 ```
 
-### Output files
-
-| File | Contents |
-|------|----------|
-| `my_run.xlsx` | Evidence rows, temporal trends, contradictions, trials |
-| `my_run_graph_nodes.csv` | Knowledge graph nodes |
-| `my_run_graph_edges.csv` | Knowledge graph edges |
-| `my_run_graph.graphml` | Graph for Cytoscape / Neo4j |
-| `my_run_HTML_REPORT.html` | Interactive report — open in any browser |
+Your settings are saved in `~/.config/megamine/config.json`, readable only by you.
+A free NCBI API key makes runs faster: <https://account.ncbi.nlm.nih.gov/settings/> → *API Key Management*.
 
 ---
 
-## Patient MAF analysis — Quick start
+## Everyday use
+
+### A patient's mutation file (MAF)
 
 ```bash
-export ONCOKB_TOKEN=your_token_here
-# Free token: https://oncokb.org/account/register
-
-megaMine-maf \
-    --maf patient.maf \
-    --cancer NSCLC \
-    --out results/patient_001/ \
-    --years 2018-2024 \
-    --max-records 50 \
-    --vaf-min 0.05 \
-    --top 3 \
-    --email your@institution.edu \
-    --ncbi-api-key YOUR_NCBI_KEY
+megaMine patient my_patient.maf --cancer NSCLC
 ```
 
-### MAF output files
+The report and an Excel file are written to `megamine_results/my_patient/`.
+Known cancer types: NSCLC, breast cancer, colorectal cancer, acute myeloid leukemia,
+cholangiocarcinoma, gastrointestinal stromal tumor, thyroid cancer, urothelial carcinoma, lymphoma, glioma.
 
-| File | Contents |
-|------|----------|
-| `MAF_EVIDENCE_REPORT.xlsx` | Per-variant literature evidence |
-| `MAF_PRIORITIZED_REPORT.xlsx` | Drug priority ranking by evidence score |
-| `maf_report.html` | Interactive clinical report |
-| `maf_GENE.xlsx` | Per-gene evidence detail |
+Useful options: `--years 2015-2025`, `--max-records 300` (more papers per variant; slower),
+`--vaf-min 0.05`, `--out folder`, `--no-open`.
+OncoKB annotation is added automatically if you enter an OncoKB token in `megaMine setup`
+(free for academic use: <https://www.oncokb.org/account/register>).
 
-> **Privacy:** Never commit real patient MAF files to git.
-> All `*.maf` files are protected by `.gitignore`.
-> See `examples/` for a synthetic MAF demo.
+> **Privacy.** The MAF file stays on your computer. megaMine only sends gene, variant, drug and cancer
+> names (e.g. "KRAS G12C", "NSCLC") to PubMed, ClinVar and ClinicalTrials.gov (and OncoKB if you added
+> a token) — never sample IDs or the file itself. Keep real patient files out of git (`*.maf` is in `.gitignore`).
 
----
-
-## MAF arguments
-
-| Argument | Description | Default |
-|----------|-------------|---------|
-| `--maf` | Patient MAF file path | required |
-| `--cancer` | Cancer type (NSCLC, Breast, CRC...) | required |
-| `--out` | Output directory | required |
-| `--years` | Year range e.g. 2018-2024 | 2018-2024 |
-| `--max-records` | Max PubMed papers per gene | 50 |
-| `--vaf-min` | Minimum variant allele frequency | 0.0 |
-| `--top` | Top drugs to report per variant | 3 |
-| `--email` | NCBI email | required |
-| `--ncbi-api-key` | NCBI API key | optional |
-
----
-
-## Requirements
-
-- Python >= 3.9
-- NCBI email + API key (free at https://www.ncbi.nlm.nih.gov/account/)
-- OncoKB token for MAF analysis (free at https://oncokb.org/account/register)
-- Internet access for PubMed, Europe PMC, PubTator3, HGNC, ChEMBL
-
----
-
-## Case study — EGFR erlotinib NSCLC
-
-Query: `EGFR AND erlotinib AND resistance AND NSCLC` · 648 PMIDs · 2015–2024
-
-| Metric | Value |
-|--------|-------|
-| Rows extracted | 1,145 |
-| Rows after LLM verification | 208 |
-| Unique PMIDs verified | 164 |
-| Cancer types normalized | 13 |
-| Unique drugs detected | 14 |
-| Temporal triplets | 36 |
-| Knowledge graph nodes | 417 |
-| Knowledge graph edges | 1,562 |
-| ClinicalTrials pairs | 23 |
-| Overall F1 vs gold standard | 0.736 |
-| vs PubTator3 overall F1 | +24% |
-| Cancer type F1 | 0.908 (+113% vs PubTator3) |
-
----
-
-## Validation
-
-Evaluated on a 72-PMID manually annotated gold standard
-across 4 cancer groups (NSCLC, Breast, CRC, Rare).
-
-| Task | F1 | TP | FP | FN |
-|------|----|----|----|----|
-| Gene extraction | 0.735 | 50 | 15 | 21 |
-| Drug extraction | 0.653 | 47 | 25 | 25 |
-| Cancer type | 0.908 | 64 | 6 | 7 |
-| Relation detection | 0.941 | 64 | 0 | 8 |
-| Resistance detection | 0.881 | 52 | 13 | 1 |
-| Triplet extraction | 0.431 | 31 | 41 | 41 |
-| **Overall** | **0.736** | | | |
-
----
-
-## Getting help
+### A literature search
 
 ```bash
-megaMine --help
-megaMine-maf --help
+megaMine search "EGFR AND osimertinib" --years 2015-2025
+megaMine search "ALK AND lorlatinib" --all-modules     # adds knowledge graph + ClinicalTrials.gov
 ```
 
+Results: `megamine_results/<query>.xlsx` and `..._HTML_REPORT.html`.
+
+### What comes out
+
+| File | What it is |
+|---|---|
+| `*.xlsx` | one row per evidence sentence (gene, drug, cancer, efficacy/resistance, PMID, sentence) + summary sheets |
+| `*_HTML_REPORT.html` / `*_megaMine_report.html` | readable report; open in any browser, works offline |
+| `*_graph_nodes.csv`, `*_graph_edges.csv`, `*.graphml` | knowledge graph (with `--all-modules`) for Cytoscape / Neo4j |
+
 ---
+
+## When something goes wrong
+
+megaMine explains problems in plain words and suggests a fix. Common ones:
+
+| Message | Fix |
+|---|---|
+| *Your email is not set yet* | `megaMine setup` |
+| *Cannot reach PubMed/NCBI* | check internet/VPN, then `megaMine doctor` |
+| *NCBI is limiting requests* | add an NCBI API key in `megaMine setup`, or wait a minute |
+| *missing column(s)* | a MAF needs `Hugo_Symbol`, `Variant_Classification`, `HGVSp_Short` |
+
+---
+
+## For advanced users
+
+The original commands still work and accept every option:
+
+```bash
+megaMine --q "EGFR AND erlotinib AND NSCLC" --years 2020-2024 --max-records 500 --out my_run \
+         --year-binned --output-graph --link-trials
+megaMine-extract --q "..." --years 2015-2025 --out rows        # extractor only
+megaMine-maf --maf patient.maf --cancer NSCLC --out results/   # patient pipeline
+```
+
+Email, API key and gene-list cache are filled in from `megaMine setup` when not given.
+Environment variables `NCBI_EMAIL`, `NCBI_API_KEY`, `ONCOKB_TOKEN`, `MEGAMINE_HGNC_CACHE` override the saved settings.
+Outputs are reproducible: the same input gives the same output (fixed hash seed).
+
+## How it works (short)
+
+1. **Search** PubMed (newest first, optional per-year sampling) and fetch abstracts.
+2. **Normalise** genes to HGNC symbols and drugs to a ChEMBL-based vocabulary (2,305 drugs, 20,823 synonyms).
+3. **Pair** genes, drugs and cancers that occur in the same sentence and classify the sentence as efficacy,
+   resistance, review or background with transparent rules.
+4. **Check** each pair with an offline rule-based verifier (relation present, negation, speculation).
+   An optional LLM verifier can be switched on (`--llm-verify`); it is off by default and was not used in the paper.
+5. **Analyse** time trends, disagreements, trials and the graph; **report** to Excel and HTML.
+
+## Benchmarks and paper
+
+All benchmark code is in [`benchmarks/`](benchmarks/README.md): CIViC external validation, temporal
+rediscovery of resistance mechanisms, ablation, a 121,852-paper scale run, knowledge-graph link prediction,
+patient-level drug ranking and the public CIViCmine gold standard. The results reported in the paper were
+produced with the frozen tag **`v2.3-benchmark`**; v2.4 adds the easy commands and report fixes and leaves
+extraction unchanged.
+
+## Tests
+
+```bash
+pip install pytest && pytest -q
+```
+
+## Citation
+
+Junaid M. *megaMine: …* (manuscript in preparation). Software DOI: added at release (Zenodo).
 
 ## Author
 
-Muhammad Junaid
-Ajou Precision Medicine Lab (APML)
-Ajou University, School of Medicine, South Korea
+Muhammad Junaid · Ajou Precision Medicine Lab (APML), Ajou University School of Medicine, South Korea ·
 junaidm@ajou.ac.kr

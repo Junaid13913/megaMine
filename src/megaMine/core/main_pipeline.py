@@ -97,7 +97,7 @@ def run_pipeline(
     outputs    = {}
 
     print("=" * 65)
-    print("megaMine v2.0 — Full Pipeline")
+    print(f"megaMine v{__import__('megaMine').__version__} — Full Pipeline")
     print("=" * 65)
     print(f"Query:       {query}")
     print(f"Years:       {years}")
@@ -342,7 +342,7 @@ def run_pipeline(
                 "generated_at":    datetime.now().isoformat(
                     timespec="seconds"
                 ),
-                "version":         "megaMine_v2.0.0",
+                "version":         f"megaMine_v{__import__('megaMine').__version__}",
                 "schema":          "normalized_v2",
             }])
             meta.to_excel(xl, sheet_name="RunInfo", index=False)
@@ -365,7 +365,7 @@ def run_pipeline(
             nodes_path  = nodes_path if nodes_path else None,
             edges_path  = edges_path if edges_path else None,
             out_path    = html_path,
-            title       = f"megaMine v2.0 — {query[:60]}",
+            title       = f"megaMine v{__import__('megaMine').__version__} — {query[:60]}",
         )
         outputs["html_report"] = html_path
         print(f"   ✅ HTML report saved: {html_path}")
@@ -395,8 +395,18 @@ def run_pipeline(
 
 # ─── CLI entry point ──────────────────────────────────────────
 def main():
+    """`megaMine setup|doctor|demo|patient|search` → easy commands; anything else → the original pipeline."""
+    from megaMine import cli
+    if len(sys.argv) < 2 or sys.argv[1] in cli.COMMANDS or sys.argv[1] in ("-h", "--help"):
+        return cli.main(sys.argv[1:])
+    sys.argv = cli.fill_from_config(sys.argv, {"--email": "email", "--ncbi-api-key": "ncbi_api_key",
+                                               "--hgnc-cache": "hgnc_cache"})
+    return legacy_main()
+
+
+def legacy_main():
     ap = argparse.ArgumentParser(
-        description="megaMine v2.0 — Full Pipeline",
+        description="megaMine — Full Pipeline",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
