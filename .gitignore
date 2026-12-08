@@ -52,3 +52,7 @@ demo_patient.maf
 
 # bundled demo (invented data) must stay in the package
 !src/megaMine/data/demo_patient.maf
+
+# private notes / old figure drafts (kept locally)
+docs/methods_notes.md
+resources/Figure_*.R
