@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.4.3 - 2026-12-08
+- `megaMine demo --search`: a short literature-search example (EGFR and osimertinib, knowledge graph and trial linkage).
+- `examples/literature_search_example.py` (Python) and a sample of the evidence table in the README.
+
 ## v2.4.2 — 2026-12-08
 - Zenodo DOIs in README and CITATION.cff (all versions: 10.5281/zenodo.24963899; v2.3-benchmark: 10.5281/zenodo.24963900).
 - Python 3.10 or newer (3.9 is end-of-life); tests run on Python 3.10 and 3.13, Ubuntu and macOS.

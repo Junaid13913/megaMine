@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "megaMine"
-version = "2.4.2"
+version = "2.4.3"
 description = "Literature evidence for precision oncology: gene-drug-cancer evidence from PubMed, resistance tracking, contradictions, trials, knowledge graph and patient (MAF) reports."
 authors = [
   { name = "Muhammad Junaid", email = "junaidm@ajou.ac.kr" }

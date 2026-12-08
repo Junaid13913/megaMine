@@ -1,6 +1,13 @@
 # megaMine examples
 
-## Quickest: the built-in demo
+## Literature search
+
+    megaMine demo --search                                   # built-in example
+    megaMine search "EGFR AND osimertinib" --years 2018-2025  # your own query
+
+From Python: `literature_search_example.py`.
+
+## Quickest patient example: the built-in demo
 
     megaMine setup     # once
     megaMine demo      # invented NSCLC patient: KRAS G12C, STK11 Q37*, TP53 R273H

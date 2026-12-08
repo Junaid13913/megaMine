@@ -56,3 +56,24 @@ def test_demo_maf_is_bundled_and_parses():
 def test_version_command(capsys):
     cli.main(["version"])
     assert "megaMine" in capsys.readouterr().out
+
+
+def test_demo_search_builds_full_pipeline_command(monkeypatch, tmp_path):
+    cli.save_config({"email": "a@b.org", "ncbi_api_key": "K"})
+    seen = {}
+    import megaMine.core.main_pipeline as mpl
+
+    def fake_main():
+        import sys
+        seen["argv"] = list(sys.argv)
+        out = sys.argv[sys.argv.index("--out") + 1]
+        open(out + "_report.xlsx", "w").close()
+
+    monkeypatch.setattr(mpl, "legacy_main", fake_main)
+    import sys
+    monkeypatch.setattr(sys, "argv", list(sys.argv))   # the command rewrites sys.argv; restore it afterwards
+    cli.main(["demo", "--search", "--out", str(tmp_path)])
+    argv = seen["argv"]
+    for flag in ("--q", "--years", "--year-binned", "--output-graph", "--link-trials", "--email", "--ncbi-api-key"):
+        assert flag in argv
+    assert argv[argv.index("--max-records") + 1] == "100"

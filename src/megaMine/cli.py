@@ -3,7 +3,8 @@ megaMine easy commands.
 
     megaMine setup                      save your email and NCBI key once
     megaMine doctor                     check that everything works
-    megaMine demo                       run a short example patient (about 2-5 minutes)
+    megaMine demo                       run a short example patient
+    megaMine demo --search              run a short example literature search
     megaMine patient my.maf --cancer NSCLC
     megaMine search "EGFR AND osimertinib" --years 2015-2025
 
@@ -252,7 +253,36 @@ def _run_patient(maf: Path, cancer: str, out: Path, max_records: int, years: str
     say(f"   📄 Report: {sorted(reports, key=lambda p: p.stat().st_mtime)[-1].resolve()}")
 
 
+def cmd_demo_search(a) -> None:
+    """Short literature search: a small, well-known topic so it finishes in a few minutes."""
+    cfg = load_config()
+    if not cfg.get("email"):
+        fail("Your email is not set yet.", "Run `megaMine setup` once (takes 1 minute).")
+    q, years = "EGFR AND osimertinib AND lung cancer", f"2018-{time.localtime().tm_year}"
+    out = Path(a.out) / "egfr_osimertinib"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    say(f"🔎 megaMine search demo: \"{q}\", {years}, {a.max_records} papers spread over the years,")
+    say("   with the knowledge graph and ClinicalTrials.gov linkage. Takes a few minutes.\n")
+    argv = ["megaMine", "--q", q, "--years", years, "--out", str(out), "--max-records", str(a.max_records),
+            "--year-binned", "--output-graph", "--link-trials"]
+    argv = fill_from_config(argv, {"--email": "email", "--ncbi-api-key": "ncbi_api_key", "--hgnc-cache": "hgnc_cache"})
+    from megaMine.core import main_pipeline
+    sys.argv = argv
+    t0 = time.time()
+    _friendly_run(main_pipeline.legacy_main)
+    made = sorted(p.name for p in out.parent.glob(out.name + "*") if p.stat().st_mtime >= t0 - 1)
+    if not made:
+        fail("No results were written.", "Check your internet connection and run `megaMine doctor`.")
+    say(f"\n⏱  Done in {(time.time() - t0) / 60:.1f} min. Files in {out.parent.resolve()}:")
+    for n in made:
+        say(f"   {n}")
+
+
 def cmd_demo(a) -> None:
+    if a.max_records is None:
+        a.max_records = 100 if getattr(a, "search", False) else 120
+    if getattr(a, "search", False):
+        return cmd_demo_search(a)
     say("🧪 megaMine demo — an invented lung-cancer example (KRAS G12C, STK11, TP53; no real patient data).")
     say(f"   Uses a smaller search ({a.max_records} papers per variant, 2015 to now) so it finishes in a few minutes.\n")
     _run_patient(_demo_maf(), "NSCLC", Path(a.out), max_records=a.max_records,
@@ -287,9 +317,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("setup", help="save your email and NCBI key (once)")
     sub.add_parser("doctor", help="check that everything works")
     sub.add_parser("version", help="show the version")
-    d = sub.add_parser("demo", help="run a short example patient")
+    d = sub.add_parser("demo", help="run a short example: a patient (default) or a literature search (--search)")
+    d.add_argument("--search", action="store_true", help="literature-search demo instead of the patient demo")
     d.add_argument("--out", default="megamine_demo")
-    d.add_argument("--max-records", type=int, default=120, help=argparse.SUPPRESS)
+    d.add_argument("--max-records", type=int, default=None, help=argparse.SUPPRESS)
     d.add_argument("--no-open", action="store_true", help="do not open the report")
     p = sub.add_parser("patient", help="evidence report for one patient's MAF file")
     p.add_argument("maf", help="the patient's MAF file (tab-separated)")

@@ -40,7 +40,8 @@ To reproduce the paper exactly, install the frozen version instead: `...megaMine
 ```bash
 megaMine setup      # asks for your email (required by NCBI) and an optional NCBI API key — once
 megaMine doctor     # checks that everything works
-megaMine demo       # a short example patient (invented data), opens the report when done
+megaMine demo            # example 1: a patient report (invented data), opens the report when done
+megaMine demo --search   # example 2: a literature search (EGFR and osimertinib), a few minutes
 ```
 
 You need an internet connection (PubMed, HGNC, ClinicalTrials.gov). Run time grows with the number of
@@ -80,7 +81,18 @@ megaMine search "EGFR AND osimertinib" --years 2015-2025
 megaMine search "ALK AND lorlatinib" --all-modules     # adds knowledge graph + ClinicalTrials.gov
 ```
 
-Results: `megamine_results/<query>.xlsx` and `..._HTML_REPORT.html`.
+Results: `megamine_results/<query>_report.xlsx` and `..._HTML_REPORT.html`.
+
+Each row of the Excel file is one evidence sentence, for example:
+
+| biomarker | drug_primary | canonical_cancer_type | evidence_type | resistance_evidence | pmid |
+|---|---|---|---|---|---|
+| EGFR | osimertinib | Non-Small Cell Lung Cancer | efficacy | no | ... |
+| EGFR | osimertinib | Non-Small Cell Lung Cancer | resistance | yes | ... |
+
+(The full table also has the alteration, study design, year, the sentence itself and more.)
+
+From Python, see `examples/literature_search_example.py` and `examples/maf_analysis_example.py`.
 
 ### What comes out
 

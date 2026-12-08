@@ -6,7 +6,7 @@ authors:
     given-names: Muhammad
     affiliation: "Ajou Precision Medicine Lab (APML), Ajou University School of Medicine"
     email: junaidm@ajou.ac.kr
-version: 2.4.2
+version: 2.4.3
 date-released: 2026-12-08
 doi: 10.5281/zenodo.24963899
 repository-code: "https://github.com/Junaid13913/megaMine"
