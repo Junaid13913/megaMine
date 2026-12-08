@@ -1,7 +1,7 @@
 # megaMine
 
 [![tests](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml/badge.svg)](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml)
-![python](https://img.shields.io/badge/python-3.9%2B-0a7d72)
+![python](https://img.shields.io/badge/python-3.10%2B-0a7d72)
 <!-- DOI badge added after Zenodo assigns it -->
 
 **Literature evidence for precision oncology, from PubMed.**
@@ -25,7 +25,7 @@ On top of the extracted evidence it can
 
 ## Install (5 minutes)
 
-You need Python 3.9 or newer.
+You need Python 3.10 or newer.
 
 ```bash
 conda create -n megamine python=3.11 -y

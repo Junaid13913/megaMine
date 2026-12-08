@@ -173,8 +173,8 @@ def cmd_doctor(a) -> None:
     cfg = load_config()
     ok = True
     say(f"🩺 megaMine {megaMine.__version__} · Python {platform.python_version()} · {platform.system()}")
-    if sys.version_info < (3, 9):
-        ok = False; say("❌ Python 3.9 or newer is needed.")
+    if sys.version_info < (3, 10):
+        ok = False; say("❌ Python 3.10 or newer is needed.")
     missing = []
     for mod in ("pandas", "numpy", "requests", "openpyxl", "lxml", "bs4", "networkx", "tqdm"):
         try:
