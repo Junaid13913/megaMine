@@ -70,3 +70,22 @@ def test_classify_evidence_table():
     assert mp.classify_evidence("exact_alteration", True, False) == "Direct evidence"
     assert mp.classify_evidence("exact_alteration", False, False) == "Cross-cancer evidence"
     assert mp.classify_evidence("gene_level", True, True) == "Resistance evidence"
+
+
+def test_unverified_mentions_and_resistance_flag(tmp_path):
+    comb = pd.DataFrame([
+        dict(query_gene="KRAS", patient_variant="p.G12C", biomarker="KRAS", drug_primary="adagrasib", pmid=11,
+             llm_verified="no", year=2023),
+        dict(query_gene="KRAS", patient_variant="p.G12C", biomarker="KRAS", drug_primary="glutamine", pmid=12,
+             llm_verified="no", year=2023),
+        dict(query_gene="KRAS", patient_variant="p.G12C", biomarker="EGFR", drug_primary="gefitinib", pmid=13,
+             llm_verified="no", year=2023),
+    ])
+    ranked = _ranked().assign(resistance_observed="yes")
+    out = tmp_path / "r.html"
+    mp.build_html_report(_summary(), comb, ranked, pd.DataFrame(), [], "demo", "NSCLC",
+                         {("KRAS", "p.G12C"): {"label": "No token"}}, out)
+    html = out.read_text()
+    assert "Also named with this gene" in html and "adagrasib" in html
+    assert "glutamine" not in html and "gefitinib" not in html
+    assert "sentence also mentions" in html

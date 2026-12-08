@@ -708,6 +708,33 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
                   '<div class="summary-item"><span class="summary-label">OncoKB</span>'
                   '<span class="summary-value" style="font-size:13px">not queried</span></div>')
 
+    def _unverified_mentions(gene, variant, shown):
+        """Drugs named with this gene in retrieved papers that did not pass verification (usually because
+        the sentence gives no clear efficacy/resistance statement). Listed so a reader can check them;
+        they are not evidence and are not ranked."""
+        from megaMine.utils.nontherapeutic import is_non_therapeutic
+        if combined is None or len(combined) == 0 or "llm_verified" not in combined.columns:
+            return ""
+        m = combined[(combined["query_gene"].astype(str) == str(gene)) &
+                     (combined["patient_variant"].astype(str) == str(variant)) &
+                     (combined["biomarker"].astype(str).str.upper() == str(gene).upper()) &
+                     (combined["llm_verified"].astype(str) != "yes")].copy()
+        m = m[~m["drug_primary"].apply(is_non_therapeutic) & ~m["drug_primary"].astype(str).isin(shown)]
+        if len(m) == 0:
+            return ""
+        rows = ""
+        for drug, g in sorted(m.groupby("drug_primary"), key=lambda kv: -kv[1]["pmid"].nunique())[:8]:
+            pm = [str(int(p)) for p in g["pmid"].dropna().unique()[:5]]
+            links = ", ".join(f"<a href='https://pubmed.ncbi.nlm.nih.gov/{p}/' target='_blank'>{p}</a>" for p in pm)
+            rows += (f"<tr><td><strong>{drug}</strong></td><td style='text-align:center'>{g['pmid'].nunique()}</td>"
+                     f"<td style='font-size:10.5px'>{links}</td></tr>")
+        return ("<div class='table-wrap' style='margin:0;border-top:0'><table class='clinical-table'>"
+                "<thead><tr><th>Also named with this gene (not verified)</th><th>Papers</th>"
+                "<th>PMIDs</th></tr></thead><tbody>" + rows + "</tbody></table>"
+                "<p class='table-footnote'>These papers name the drug together with the gene but the sentence did not "
+                "state a clear benefit or resistance, so megaMine did not count them as evidence. Listed for manual "
+                "reading only; not ranked.</p></div>")
+
     # Variant overview rows
     var_rows = ""
     for _, r in summary.iterrows():
@@ -836,6 +863,10 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             cancer_m = bool(dr.get("patient_cancer_match",False))
             ev_class = classify_evidence(tier, cancer_m, is_res)
             sent     = str(dr.get("summary_sentence",""))[:280]
+            if (str(dr.get("final_evidence_type", dr.get(ev_col, ""))).lower() == "efficacy"
+                    and str(dr.get("resistance_observed", "")).lower() == "yes"):
+                sent += (" <span class='evidence-label evidence-resistance'>sentence also mentions "
+                         "resistance — read before use</span>")
             study    = dr.get("study_design", dr.get("study_type","")) or ""
             study    = "—" if not study or str(study).strip() in ("nan","None","") else str(study)
             ec_css   = {"Direct evidence":"evidence-direct",
@@ -898,6 +929,7 @@ def build_html_report(summary, combined, ranked, patient_drug_ranking,
             )
         else:
             ev_table_html = '<div class="empty-state" style="margin:0">No verified evidence found for this variant.</div>'
+        ev_table_html += _unverified_mentions(gene, variant, set(gene_ev["drug_primary"].astype(str)) if len(gene_ev) else set())
         variant_sections += f"""
 <article class="variant-section">
   <div class="variant-header">
