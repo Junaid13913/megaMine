@@ -37,6 +37,25 @@ CIViC predictive evidence, 300 PMIDs sampled (seed 20261201), 15 cancer groups. 
 - **pair_recall**: 43.1% (95% CI 37.8–48.7)
 - **civic_supported_fraction (precision lower bound)**: 17.0% — 213/1254 predicted pairs
 
+## CIViCmine
+- **retrieved**: 7.0% (95% CI 4.3–10.0)
+- **gene_found**: 6.3% (95% CI 3.7–9.3)
+- **drug_found**: 4.0% (95% CI 2.0–6.3)
+- **pair_any**: 3.3% (95% CI 1.3–5.7)
+- **pair_recall**: 2.6% (95% CI 1.1–4.5)
+- **triplet_any**: 3.3% (95% CI 1.3–5.7)
+- **civic_supported_fraction (precision lower bound)**: 40.0% — 12/30 predicted pairs
+
+## CIViCmine (abstract only)
+- **retrieved**: 1.7% (95% CI 0.3–3.3)
+- **gene_found**: 1.7% (95% CI 0.3–3.3)
+- **drug_found**: 1.0% (95% CI 0.0–2.3)
+- **pair_any**: 1.0% (95% CI 0.0–2.3)
+- **pair_recall**: 0.7% (95% CI 0.0–1.7)
+- **triplet_any**: 1.0% (95% CI 0.0–2.3)
+- **civic_supported_fraction (precision lower bound)**: 50.0% — 3/6 predicted pairs
+
 Notes:
 - Co-occurrence only checks whether the curated names appear in the abstract; it is a recall ceiling, not a competing extractor (it would also 'find' every unrelated gene–drug pair).
 - CIViC-supported fraction is a lower bound on precision because CIViC is not exhaustive.
+- CIViCmine was built to assist CIViC curation and reads full texts; its scores on CIViC-cited papers may be favoured. It has no sensitivity/resistance label, so direction is not scored for it.

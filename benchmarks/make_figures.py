@@ -31,26 +31,29 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 
 # ── Style: one palette for every figure (validated: CVD-safe, adjacent ΔE ≥ 12.6) ──────
-C_MM = "#257de0"        # megaMine (slot 1, blue)
-C_PT = "#f47230"        # PubTator3 (slot 2, orange)
-C_VER = "#00b894"       # megaMine verified subset (slot 3, aqua)
-C_NEUTRAL = "#a3a3a3"   # baselines / ceilings / "all papers"
-C_LIGHT = "#d9d9d9"
-C_RES = "#ec4647"       # resistance evidence
-C_TEXT = "#191919"
-C_TEXT2 = "#666666"
-TIER = ["#84b9f3", "#338ced", "#1757ac"]  # ordinal blue: keyword -> context -> direct
+# Palette (validated with the dataviz CVD checker; deliberately no blue / red / orange):
+#   teal = megaMine, plum = CIViCmine, ochre = PubTator3 / resistance; warm greys for baselines.
+C_MM = "#00968a"        # megaMine (teal)
+C_PT = "#c08a12"        # PubTator3 (ochre)
+C_VER = "#00968a"       # megaMine verified subset (same teal, drawn hatched)
+C_CM = "#7d56ad"        # CIViCmine (plum)
+C_NEUTRAL = "#9c968e"   # baselines / ceilings / "all papers" (warm grey)
+C_LIGHT = "#d9d5cf"
+C_RES = "#c08a12"       # resistance evidence (ochre)
+C_TEXT = "#262421"
+C_TEXT2 = "#5f5a54"
+TIER = ["#86c2ba", "#33988c", "#00594f"]  # ordinal teal: keyword -> context -> direct (validated)
 
 MM = 1 / 25.4
 FULL_W = 180 * MM       # double-column width
 plt.rcParams.update({
     "font.family": "sans-serif", "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "font.size": 7, "axes.titlesize": 8, "axes.labelsize": 7, "xtick.labelsize": 6.5,
+    "font.size": 7, "axes.titlesize": 8, "hatch.linewidth": 0.7, "hatch.color": "white", "axes.labelsize": 7, "xtick.labelsize": 6.5,
     "ytick.labelsize": 6.5, "legend.fontsize": 6.5, "axes.linewidth": 0.6,
     "axes.edgecolor": C_TEXT2, "axes.labelcolor": C_TEXT, "xtick.color": C_TEXT2,
     "ytick.color": C_TEXT2, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
-    "grid.color": "#ececec", "grid.linewidth": 0.5, "axes.axisbelow": True,
+    "grid.color": "#ebe8e3", "grid.linewidth": 0.5, "axes.axisbelow": True,
     "pdf.fonttype": 42, "svg.fonttype": "none", "legend.frameon": False,
 })
 
@@ -71,14 +74,17 @@ def save(fig, out: Path, name: str):
     print(f"   🖼  {out / name}.pdf/.svg/.png")
 
 
-def bar_ci(ax, labels, vals, lo, hi, colors, pct=True, ylim=None):
+def bar_ci(ax, labels, vals, lo, hi, colors, pct=True, ylim=None, hatches=None, notes=None):
     x = np.arange(len(labels))
     v = np.asarray(vals, float)
     err = None
     if lo is not None:
         err = np.vstack([v - np.asarray(lo, float), np.asarray(hi, float) - v])
         err = np.where(np.isnan(err), 0, err)
-    ax.bar(x, v, width=0.62, color=colors, edgecolor="white", linewidth=1.2)
+    bars = ax.bar(x, v, width=0.62, color=colors, edgecolor="white", linewidth=1.2)
+    for b_, h_ in zip(bars, hatches or []):
+        if h_:
+            b_.set_hatch(h_)
     if err is not None:
         ax.errorbar(x, v, yerr=err, fmt="none", ecolor=C_TEXT, elinewidth=0.7, capsize=2.5, capthick=0.7)
     top = (np.asarray(hi, float) if hi is not None else v)
@@ -86,6 +92,10 @@ def bar_ci(ax, labels, vals, lo, hi, colors, pct=True, ylim=None):
         ax.text(xi, ti + (0.02 if pct else 0.02 * np.nanmax(v)), f"{100*vi:.1f}%" if pct else f"{vi:g}",
                 ha="center", va="bottom", fontsize=6.5, color=C_TEXT)
     ax.set_xticks(x, labels)
+    for xi, n_ in zip(x, notes or []):   # counts under the tick label, e.g. 263/572
+        if n_:
+            ax.annotate(n_, (xi, 0), xycoords=("data", "axes fraction"), xytext=(0, -27), textcoords="offset points",
+                        ha="center", va="top", fontsize=5.4, color=C_TEXT2)
     if pct:
         ax.set_ylim(0, ylim or 1.0)
         ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
@@ -117,15 +127,17 @@ def figure2(path: Path, out: Path):
     has_pt = PTs in set(met.system)
 
     fig = plt.figure(figsize=(FULL_W, 118 * MM))
-    gs = fig.add_gridspec(2, 3, hspace=0.75, wspace=0.42)
+    gs = fig.add_gridspec(2, 3, hspace=0.75, wspace=0.42, width_ratios=[1.45, 1.15, 0.85])
 
     # a. recall
     ax = fig.add_subplot(gs[0, 0]); panel(ax, "a", "Curated pair recovered")
-    rows = [(s, lab, c) for s, lab, c in [(MMs, "megaMine", C_MM), (PTs, "PubTator3", C_PT),
+    CMs, CMa = "CIViCmine", "CIViCmine (abstract only)"
+    rows = [(s, lab, c) for s, lab, c in [(MMs, "mega-\nMine", C_MM), (PTs, "Pub-\nTator3", C_PT), (CMs, "CIViC-\nmine", C_CM),
                                           (COs, "Abstract\nceiling", C_NEUTRAL)] if get(s, "pair_any") is not None]
     r = [get(s, "pair_any") for s, _, _ in rows]
     bar_ci(ax, [l for _, l, _ in rows], [x.value for x in r], [x.ci_low for x in r], [x.ci_high for x in r],
            [c for *_, c in rows], ylim=0.85)
+    ax.tick_params(axis="x", labelsize=6)
     ax.set_ylabel("PMIDs (%)")
     SOURCE["Fig2a_recall"] = pd.DataFrame([{"system": l, "value": x.value, "ci_low": x.ci_low, "ci_high": x.ci_high}
                                            for (_, l, _), x in zip(rows, r)])
@@ -133,15 +145,18 @@ def figure2(path: Path, out: Path):
     # b. precision lower bound (ratio of sums, bootstrap over PMIDs)
     ax = fig.add_subplot(gs[0, 1]); panel(ax, "b", "Supported by CIViC")
     prec = []
-    for s, lab, c in [(MMs, "megaMine", C_MM), (VERs, "megaMine\nverified", C_VER), (PTs, "PubTator3", C_PT)]:
+    for s, lab, c in [(MMs, "mega-\nMine", C_MM), (VERs, "mega-\nMine ver.", C_VER), ("CIViCmine", "CIViC-\nmine", C_CM),
+                      (PTs, "Pub-\nTator3", C_PT)]:
         g = per[per.system == s]
         if len(g) and g.pred_pairs.notna().any():
             v, lo, hi = ratio_ci(g.pred_pairs_in_civic, g.pred_pairs)
             prec.append((lab, c, v, lo, hi, int(g.pred_pairs_in_civic.sum()), int(g.pred_pairs.sum())))
     bar_ci(ax, [p[0] for p in prec], [p[2] for p in prec], [p[3] for p in prec], [p[4] for p in prec],
-           [p[1] for p in prec], ylim=0.85)
+           [p[1] for p in prec], ylim=0.85, hatches=["////" if "ver." in p[0] else None for p in prec],
+           notes=[f"{p[5]}/{p[6]}" for p in prec])
+    ax.tick_params(axis="x", labelsize=6)
     ax.set_ylabel("Predicted pairs (%)")
-    ax.set_xlabel("precision lower bound (CIViC is not exhaustive)", fontsize=5.8, color=C_TEXT2, labelpad=6)
+    ax.set_xlabel("precision lower bound (CIViC is not exhaustive)", fontsize=5.8, color=C_TEXT2, labelpad=14)
     SOURCE["Fig2b_precision_lb"] = pd.DataFrame(prec, columns=["system", "color", "value", "ci_low", "ci_high",
                                                                "supported", "predicted"]).drop(columns="color")
 
@@ -150,9 +165,10 @@ def figure2(path: Path, out: Path):
     d = [(lab, c, get(s, "direction_accuracy")) for s, lab, c in
          [(MMs, "megaMine", C_MM), (VERs, "megaMine\nverified", C_VER)] if get(s, "direction_accuracy") is not None]
     bar_ci(ax, [x[0] for x in d], [x[2].value for x in d], [x[2].ci_low for x in d], [x[2].ci_high for x in d],
-           [x[1] for x in d], ylim=1.05)
+           [x[1] for x in d], ylim=1.05, hatches=[None, "////"][:len(d)])
+    ax.tick_params(axis="x", labelsize=6)
     ax.set_ylabel("Recovered pairs (%)")
-    ax.set_xlabel("sensitivity vs resistance; PubTator3 gives none", fontsize=5.8, color=C_TEXT2, labelpad=6)
+    ax.set_xlabel("sensitivity vs resistance; PubTator3 and\nCIViCmine give none", fontsize=5.8, color=C_TEXT2, labelpad=6)
     SOURCE["Fig2c_direction"] = pd.DataFrame([{"system": x[0].replace("\n", " "), "value": x[2].value,
                                                "ci_low": x[2].ci_low, "ci_high": x[2].ci_high, "pairs": x[2].note}
                                               for x in d])
@@ -163,7 +179,8 @@ def figure2(path: Path, out: Path):
     counts = pm.cancer_group.value_counts()
     groups = [g for g in counts.index if counts[g] >= 10]
     recs = []
-    for s, lab, c, dx in [(MMs, "megaMine", C_MM, -0.18), (PTs, "PubTator3", C_PT, 0.18), (COs, "Abstract ceiling", C_NEUTRAL, 0.0)]:
+    for s, lab, c, dx in [(MMs, "megaMine", C_MM, -0.12), (PTs, "PubTator3", C_PT, 0.12),
+                          (COs, "Abstract ceiling", C_NEUTRAL, 0.0)]:
         g = per[(per.system == s) & per.cancer_group.isin(groups)]
         if g.empty:
             continue
@@ -174,10 +191,11 @@ def figure2(path: Path, out: Path):
         else:
             ax.scatter(x + dx, m.values, s=22, color=c, edgecolors="white", linewidths=0.8, zorder=3, label=lab)
         recs += [{"cancer_group": k, "system": lab, "recall": v, "n_pmids": int(counts[k])} for k, v in m.items()]
-    ax.set_xticks(np.arange(len(groups)), [f"{g.replace('_', ' ')}\n(n={counts[g]})" for g in groups], fontsize=5.8)
+    wrap = lambda g: g.replace("_", " ").replace("head neck", "head &\nneck").replace("pancreatic", "pan-\ncreatic")
+    ax.set_xticks(np.arange(len(groups)), [f"{wrap(g)}\n(n={counts[g]})" for g in groups], fontsize=5.8)
     ax.set_ylim(0, 1.02); ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=0))
     ax.set_ylabel("PMIDs (%)"); ax.grid(axis="x", visible=False)
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.32), ncol=3)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.38), ncol=3)
     SOURCE["Fig2d_by_cancer"] = pd.DataFrame(recs)
 
     # e. agreement between megaMine and PubTator3
@@ -267,50 +285,63 @@ MECH_LABEL = {"T790M": "EGFR T790M", "C797S": "EGFR C797S", "T315I": "ABL1 T315I
 def figure4(path: Path, out: Path):
     sm = pd.read_excel(path, sheet_name="summary")
     ys = pd.read_excel(path, sheet_name="yearly_series")
+    if "evaluable" not in sm.columns:          # older (targeted-search) results: every event is evaluable
+        sm["evaluable"] = True
     events = list(sm.event)
     n = len(events); cols = 4; rws = -(-n // cols)
-    fig = plt.figure(figsize=(FULL_W, (44 * rws + 52) * MM))
-    gs = fig.add_gridspec(rws + 1, cols, height_ratios=[1] * rws + [1.15], hspace=0.95, wspace=0.35)
+    fig = plt.figure(figsize=(FULL_W, (40 * rws + 50) * MM))
+    gs = fig.add_gridspec(rws + 1, cols, height_ratios=[1] * rws + [1.05], hspace=0.95, wspace=0.38)
     letters = "abcdefghijklmnop"
     for k, eid in enumerate(events):
         ax = fig.add_subplot(gs[k // cols, k % cols])
         s = ys[ys.event == eid]; row = sm[sm.event == eid].iloc[0]
-        ax.bar(s.year, s.mech_papers, width=0.8, color=C_LIGHT, label="mentions mechanism")
-        ax.bar(s.year, s.mech_resist_papers, width=0.8, color=C_RES, label="as direct resistance")
+        ok = bool(row.get("evaluable", True))
+        ax.fill_between(s.year, 0, s.mech_papers, color=C_LIGHT, alpha=0.7, lw=0, step=None)
+        ax.plot(s.year, s.mech_papers, color=C_NEUTRAL, lw=1.0)
+        ax.plot(s.year, s.mech_resist_papers, color=C_RES, lw=1.6, marker="o", ms=2.6,
+                markeredgecolor="white", markeredgewidth=0.5)
         ax.axvline(row.documented_year, ls="--", lw=0.8, color=C_TEXT)
         top = max(2, s.mech_papers.max()) * 1.3
         ax.set_ylim(0, top)
         if pd.notna(row.detected_year):
             ax.scatter([row.detected_year], [top * 0.93], marker="v", s=22, color=C_RES, zorder=4, clip_on=False)
-        ax.set_title(MECH_LABEL.get(eid, eid), loc="left", fontsize=7, pad=3)
+        ax.set_title(MECH_LABEL.get(eid, eid) + (" *" if not ok else ""), loc="left", fontsize=7, pad=3)
         ax.text(-0.22, 1.08, letters[k], transform=ax.transAxes, fontsize=10, fontweight="bold")
         ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=4))
         ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True, nbins=4))
-        ax.tick_params(labelsize=5.8); ax.grid(axis="x", visible=False)
+        ax.tick_params(labelsize=5.8)
         if k % cols == 0:
             ax.set_ylabel("Papers", fontsize=6.5)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=C_LIGHT), plt.Rectangle((0, 0), 1, 1, color=C_RES),
-               Line2D([0], [0], ls="--", lw=0.8, color=C_TEXT),
-               Line2D([0], [0], marker="v", ls="none", ms=5, color=C_RES)]
-    fig.legend(handles, ["Paper mentions the mechanism", "…as direct resistance", "Landmark report",
-                         "megaMine detection (≥2 papers/year)"], loc="upper center", bbox_to_anchor=(0.5, 0.955), ncol=4)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=C_LIGHT), Line2D([0], [0], color=C_RES, lw=1.6, marker="o", ms=3),
+               Line2D([0], [0], ls="--", lw=0.8, color=C_TEXT), Line2D([0], [0], marker="v", ls="none", ms=5, color=C_RES)]
+    fig.legend(handles, ["Papers mentioning the mechanism", "…as direct resistance", "Landmark report",
+                         "megaMine detection (≥2 papers/year)"], loc="upper center", bbox_to_anchor=(0.5, 0.96), ncol=4)
 
-    # summary panel: lag per mechanism
+    # summary: dot plot of detection lag
     ax = fig.add_subplot(gs[rws, :]); panel(ax, letters[n], "Detection relative to the landmark report")
-    order = sm.sort_values(["lag_years"], na_position="last")
+    sm2 = sm.copy()
+    sm2["state"] = np.where(~sm2.get("evaluable", True).astype(bool), "not evaluable",
+                            np.where(sm2.lag_years.notna(), "detected", "not detected"))
+    order = sm2.sort_values(["state", "lag_years"], key=lambda c: c.map({"detected": 0, "not detected": 1,
+                                                                          "not evaluable": 2}) if c.name == "state" else c)
     x = np.arange(len(order))
-    lag = order.lag_years
-    det = lag.notna()
-    ax.bar(x[det], lag[det], width=0.55, color=C_MM, edgecolor="white", linewidth=1)
-    for xi, l in zip(x[det], lag[det]):
-        ax.text(xi, l + 0.15, f"+{int(l)} y", ha="center", fontsize=6.5)
-    for xi in x[~det]:
-        ax.text(xi, 0.2, "not\ndetected", ha="center", va="bottom", fontsize=6, color=C_TEXT2)
+    for xi, r in zip(x, order.itertuples()):
+        if r.state == "detected":
+            ax.vlines(xi, 0, r.lag_years, color=C_MM, lw=1.4)
+            ax.scatter(xi, r.lag_years, s=34, color=C_MM, zorder=3, edgecolor="white", linewidth=0.8)
+            ax.text(xi, r.lag_years + 0.35, f"+{int(r.lag_years)} y", ha="center", fontsize=6.5)
+        else:
+            ax.text(xi, 0.25, r.state.replace(" ", "\n"), ha="center", va="bottom", fontsize=5.8, color=C_TEXT2)
     ax.axhline(0, color=C_TEXT, lw=0.6)
-    ax.set_xticks(x, [MECH_LABEL.get(e, e) for e in order.event], rotation=0, fontsize=6)
+    ax.set_xticks(x, [MECH_LABEL.get(e, e).replace(" ", "\n", 1) for e in order.event], fontsize=6)
     ax.set_ylabel("Lag (years)"); ax.grid(axis="x", visible=False)
-    ax.set_ylim(0, max(2, float(np.nanmax(lag)) + 1.5) if det.any() else 2)
+    ax.set_xlim(-0.6, len(order) - 0.4)
+    lag = order.lag_years
+    ax.set_ylim(0, max(2, float(np.nanmax(lag)) + 1.8) if lag.notna().any() else 2)
     early = int(sm["early_hits_(<=doc-3)"].sum()) if "early_hits_(<=doc-3)" in sm else 0
+    if (~sm["evaluable"].astype(bool)).any():
+        ax.text(0.99, 0.80, "* not evaluable: landmark before the corpus start (2005)", transform=ax.transAxes, ha="right",
+                fontsize=6, color=C_TEXT2, style="italic")
     ax.text(0.99, 0.92, f"False early signals (≥3 y before landmark): {early}", transform=ax.transAxes,
             ha="right", fontsize=6.5, color=C_TEXT)
     SOURCE["Fig4_temporal_summary"] = sm
@@ -319,7 +350,7 @@ def figure4(path: Path, out: Path):
 
 
 # ───────────────────────────── Figure 5: cases & scaling ─────────────────────────────
-def figure5(path: Path, out: Path, ft_abs: Path | None, ft_full: Path | None):
+def figure5(path: Path, out: Path, ft_abs: Path | None, ft_full: Path | None, bigrun: str | None = None):
     cases = pd.read_excel(path, sheet_name="cases")
     try:
         scale = pd.read_excel(path, sheet_name="scaling")
@@ -334,9 +365,11 @@ def figure5(path: Path, out: Path, ft_abs: Path | None, ft_full: Path | None):
     c = cases[cases.case.isin(AREA_LABEL)].copy()
     c["label"] = c.case.map(AREA_LABEL)
     y = np.arange(len(c))[::-1]
-    ax.barh(y, c.papers, color=C_MM, height=0.6, edgecolor="white", linewidth=1)
+    ax.hlines(y, 0, c.papers, color=C_MM, lw=1.4)
+    ax.scatter(c.papers, y, s=30, color=C_MM, zorder=3, edgecolor="white", linewidth=0.8)
     for yi, (p, r, g, d) in zip(y, c[["papers", "rows", "genes", "drugs"]].values):
-        ax.text(p + 3, yi, f"{int(r)} rows · {int(g)} genes · {int(d)} drugs", va="center", fontsize=5.8, color=C_TEXT2)
+        ax.text(p + c.papers.max() * 0.04, yi, f"{int(r)} rows · {int(g)} genes · {int(d)} drugs", va="center",
+                fontsize=5.8, color=C_TEXT2)
     ax.set_yticks(y, c.label); ax.set_xlabel("Papers with evidence"); ax.grid(axis="y", visible=False)
     ax.set_xlim(0, c.papers.max() * 1.9)
     SOURCE["Fig5a_cases"] = c.drop(columns="label")
@@ -344,17 +377,31 @@ def figure5(path: Path, out: Path, ft_abs: Path | None, ft_full: Path | None):
     # b. runtime scaling
     ax = axes[1]; panel(ax, "b", "Runtime scaling")
     if not scale.empty:
-        ax.plot(scale.max_records, scale.minutes, color=C_MM, lw=2, marker="o", ms=4,
-                markeredgecolor="white", markeredgewidth=1)
+        ax.plot(scale.max_records, scale.minutes / 60, color=C_NEUTRAL, lw=1.6, marker="o", ms=4,
+                markeredgecolor="white", markeredgewidth=1, label="v2.2 (single runs)")
         k = np.polyfit(scale.max_records, scale.minutes, 1)
         sec = 60 * k[0]
-        for x_, m_ in zip(scale.max_records, scale.minutes):
-            ax.annotate(f"{m_:.0f} min", (x_, m_), xytext=(4, -10), textcoords="offset points", fontsize=6)
-        ax.text(0.03, 0.95, f"≈{sec:.1f} s per record\n≈{3600/sec:.0f} records per hour", transform=ax.transAxes,
-                va="top", fontsize=6.5, color=C_TEXT)
-        ax.set_xlabel("Records requested"); ax.set_ylabel("Wall-clock time (min)")
-        ax.set_ylim(0, scale.minutes.max() * 1.25)
-        SOURCE["Fig5b_scaling"] = scale.assign(seconds_per_record_fit=sec)
+        src = scale.assign(version="v2.2", seconds_per_record_fit=sec)
+        txt = f"v2.2: ≈{3600/sec:,.0f} papers/h"
+        if bigrun:
+            n_b, h_b = (float(x) for x in bigrun.split(":"))
+            ax.scatter([n_b], [h_b], s=46, color=C_MM, zorder=4, edgecolor="white", linewidth=0.9,
+                       label="v2.3 big run (all modules)")
+            ax.annotate(f"{int(n_b):,} papers\nin {h_b:.0f} h", (n_b, h_b), xytext=(-9, 0), textcoords="offset points",
+                        ha="right", va="center", fontsize=6, color=C_TEXT,
+                        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none"))
+            xs = np.array([scale.max_records.min(), n_b])
+            ax.plot(xs, xs * h_b / n_b, ls=":", color=C_MM, lw=1)
+            txt += f"\nv2.3 big run: ≈{n_b / h_b:,.0f} papers/h"
+            src = pd.concat([src, pd.DataFrame([{"version": "v2.3 big run", "max_records": n_b, "minutes": h_b * 60}])])
+        ax.set_xscale("log"); ax.set_yscale("log")
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.set_xlim(right=n_b * 2.2 if bigrun else None)
+        ax.text(0.03, 0.95, txt, transform=ax.transAxes, va="top", fontsize=6.3, color=C_TEXT)
+        ax.set_xlabel("Papers"); ax.set_ylabel("Wall-clock time (h)")
+        ax.legend(loc="lower right", fontsize=5.8)
+        SOURCE["Fig5b_scaling"] = src
 
     # c. abstract vs full text (same development papers)
     if have_ft:
@@ -387,10 +434,15 @@ def main():
     ap.add_argument("--out", default="figures")
     ap.add_argument("--fulltext-abstract", help="b1 results workbook, abstract-only development run")
     ap.add_argument("--fulltext-full", help="b1 results workbook, --use-pmc-fulltext development run")
+    ap.add_argument("--b2", help="Figure 4 from this b2_temporal_results.xlsx (e.g. the big-run version)")
+    ap.add_argument("--bigrun", help='big-run point for the scaling panel, "papers:hours", e.g. "121852:25"')
     a = ap.parse_args()
     R, out = Path(a.results), Path(a.out)
     jobs = [("b1_civic_results.xlsx", figure2), ("b3_ablation_results.xlsx", figure3),
             ("b2_temporal_results.xlsx", figure4)]
+    if a.b2:
+        jobs = [j for j in jobs if j[0] != "b2_temporal_results.xlsx"]
+        print(f"📊 figure4 from {a.b2}"); figure4(Path(a.b2), out)
     for fname, fn in jobs:
         if (R / fname).exists():
             print(f"📊 {fn.__name__} from {R / fname}"); fn(R / fname, out)
@@ -399,7 +451,7 @@ def main():
     if (R / "b0_case_studies.xlsx").exists():
         print("📊 figure5"); figure5(R / "b0_case_studies.xlsx", out,
                                      Path(a.fulltext_abstract) if a.fulltext_abstract else None,
-                                     Path(a.fulltext_full) if a.fulltext_full else None)
+                                     Path(a.fulltext_full) if a.fulltext_full else None, a.bigrun)
     if SOURCE:
         with pd.ExcelWriter(out / "figure_source_data.xlsx") as xw:
             for k, v in SOURCE.items():

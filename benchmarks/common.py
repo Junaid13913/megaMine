@@ -80,6 +80,8 @@ def run_megamine(query: str, years: str, out_prefix: str, max_records: int,
 def load_rows(path: Optional[Path]) -> pd.DataFrame:
     if path is None or not Path(path).exists():
         return pd.DataFrame()
+    if str(path).endswith((".csv", ".csv.gz")):          # e.g. the B6 big-run evidence base
+        return pd.read_csv(path, low_memory=False)
     try:
         return pd.read_excel(path, sheet_name="Rows")
     except ValueError:
@@ -209,8 +211,8 @@ def bootstrap_prf(gold: Sequence[bool], pred: Sequence[bool], n_boot: int = 2000
 
 
 def cohen_kappa(a: Sequence, b: Sequence) -> float:
-    a = pd.Series(list(a)).astype(str).str.strip().str.lower()
-    b = pd.Series(list(b)).astype(str).str.strip().str.lower()
+    a = pd.Series(list(a), dtype=object).fillna("").astype(str).str.strip().str.lower()
+    b = pd.Series(list(b), dtype=object).fillna("").astype(str).str.strip().str.lower()
     keep = (a != "") & (b != "") & (a != "nan") & (b != "nan")
     a, b = a[keep], b[keep]
     if len(a) == 0:

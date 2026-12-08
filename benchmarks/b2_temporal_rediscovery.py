@@ -55,6 +55,9 @@ EVENTS = [
 ]
 
 
+EV = None   # evidence base used with --evidence
+
+
 def mechanism_hits(rows: pd.DataFrame, pattern: str) -> pd.DataFrame:
     if rows.empty:
         return rows
@@ -90,26 +93,52 @@ def main():
     ap.add_argument("--after", type=int, default=6, help="years after the documented year")
     ap.add_argument("--min-papers", type=int, default=2)
     ap.add_argument("--events", nargs="*", help="subset of event ids to run")
+    ap.add_argument("--evidence", help="use an existing evidence base (e.g. B6 b6_evidence_clean.csv.gz) instead of "
+                                        "running a new PubMed search per event: rows are selected by the event's genes "
+                                        "and drugs, and every year of the corpus is used (no per-year cap)")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     events = [e for e in EVENTS if not a.events or e[0] in a.events]
+    global EV
+    if a.evidence:
+        EV = load_rows(Path(a.evidence))
+        EV["year"] = pd.to_numeric(EV.get("year"), errors="coerce")
+        EV = EV[EV["year"].notna()]
+        EV["year"] = EV["year"].astype(int)
+        print(f"📚 evidence base: {len(EV):,} rows, years {EV.year.min()}–{EV.year.max()}")
     summary, series = [], []
     for eid, gene, drug, pat, doc_year, ref in events:
         y0, y1 = doc_year - a.before, min(doc_year + a.after, 2025)
         q = f"{gene} AND {drug} AND resistance"
-        print(f"\n⏳ {eid}: {q}  [{y0}–{y1}]  documented {doc_year}")
-        rep = run_megamine(q, f"{y0}-{y1}", str(out / eid), max_records=a.per_year * (y1 - y0 + 1),
-                           full_pipeline=True, year_binned=True)
-        rows = mechanism_hits(load_rows(rep), pat)
+        if a.evidence:
+            words = lambda s_: {w.upper() for w in re.findall(r"[A-Za-z0-9\-]+", s_) if w.upper() not in {"OR", "AND"}}
+            gs_, ds_ = words(gene), {w.lower() for w in words(drug)}
+            gs_ |= {w for w in re.findall(r"[A-Z][A-Z0-9]{2,}", re.sub(r"\[[^]]*\]", "", pat)) if not re.fullmatch(r"[A-Z]\d+[A-Z]?", w)}
+            ev_ = EV
+            sel = ev_["biomarker"].astype(str).str.upper().isin(gs_ | {"ABL1" if "BCR-ABL" in gs_ else ""}) & \
+                  ev_["drug_primary"].astype(str).str.lower().isin(ds_)
+            rows = ev_[sel & ev_["year"].between(y0, y1)].copy()
+            y0 = max(y0, int(ev_["year"].min()))
+            print(f"\n⏳ {eid}: {len(rows):,} evidence rows in the corpus for {sorted(gs_)} × {sorted(ds_)} [{y0}–{y1}]")
+            rows = mechanism_hits(rows, pat)
+        else:
+            print(f"\n⏳ {eid}: {q}  [{y0}–{y1}]  documented {doc_year}")
+            rep = run_megamine(q, f"{y0}-{y1}", str(out / eid), max_records=a.per_year * (y1 - y0 + 1),
+                               full_pipeline=True, year_binned=True)
+            rows = mechanism_hits(load_rows(rep), pat)
         ys = yearly(rows, y0, y1).assign(event=eid, documented_year=doc_year)
         series.append(ys)
         hit = ys[ys["mech_resist_papers"] >= a.min_papers]
         det = int(hit["year"].min()) if len(hit) else None
+        # with a fixed corpus (--evidence), a landmark at or before the corpus start cannot be "detected" fairly
+        evaluable = not a.evidence or doc_year >= y0 + 2
+        if not evaluable:
+            det = None
         early = int(ys.loc[ys["year"] <= doc_year - 3, "mech_resist_papers"].sum())
         summary.append({
-            "event": eid, "query": q, "documented_year": doc_year, "reference": ref,
-            "detected_year": det, "lag_years": (det - doc_year) if det else None,
+            "corpus_start": y0, "event": eid, "query": q, "documented_year": doc_year, "reference": ref,
+            "evaluable": evaluable, "detected_year": det, "lag_years": (det - doc_year) if det else None,
             "papers_total": int(ys["papers"].sum()),
             "mechanism_papers": int(ys["mech_papers"].sum()),
             "mechanism_resistance_papers": int(ys["mech_resist_papers"].sum()),
@@ -142,17 +171,25 @@ def main():
         print(f"   (plot skipped: {e})")
 
     det = sm.dropna(subset=["detected_year"])
+    ev_ok = sm[sm["evaluable"].astype(bool)] if "evaluable" in sm else sm
+    how = ("Rows are taken from a fixed evidence base (" + Path(a.evidence).name + "), selected by each event's genes "
+           "and drugs; the mechanism is never part of the selection.") if a.evidence else \
+          "Search queries never name the mechanism."
     lines = [f"{len(sm)} documented resistance mechanisms; detection = first year with ≥{a.min_papers} papers "
-             "reporting the mechanism as direct resistance evidence. Search queries never name the mechanism.", "",
-             f"- Detected: **{len(det)}/{len(sm)}** events",
+             f"reporting the mechanism as direct resistance evidence. {how}", "",
+             f"- Detected: **{len(det)}/{len(ev_ok)}** evaluable events"
+             + (f" ({len(sm) - len(ev_ok)} landmark(s) before the corpus start are not evaluable)" if len(ev_ok) < len(sm) else ""),
              f"- Median lag vs landmark: **{det['lag_years'].median():+.0f} years**" if len(det) else "- Median lag: n/a",
              f"- Early hits (≥3 years before landmark), all events: **{int(sm['early_hits_(<=doc-3)'].sum())}**", "",
-             "| Event | Landmark | Detected | Lag | Mechanism-resistance papers |", "|---|---|---|---|---|"]
+             "| Event | Landmark | Evaluable | Detected | Lag | Mechanism-resistance papers |", "|---|---|---|---|---|---|"]
     for _, r in sm.iterrows():
-        lines.append(f"| {r['event']} | {r['documented_year']} | {r['detected_year'] or '—'} | "
+        dy = "—" if pd.isna(r["detected_year"]) else int(r["detected_year"])
+        lines.append(f"| {r['event']} | {r['documented_year']} | {'yes' if r.get('evaluable', True) else 'no'} | {dy} | "
                      f"{'' if pd.isna(r['lag_years']) else f'{int(r.lag_years):+d}'} | {r['mechanism_resistance_papers']} |")
-    lines += ["", "Caveat: PubMed indexing of older years is sparser, and a search capped per year samples "
-              "the literature; report the cap used."]
+    lines += ["", "Caveat: " + ("the evidence base comes from one broad query, so mechanisms that are rarely written "
+              "about in that corpus cannot reach the detection threshold." if a.evidence else
+              "PubMed indexing of older years is sparser, and a search capped per year samples the literature; "
+              "report the cap used.")]
     write_summary(str(out / "SUMMARY.md"), "B2 — Temporal rediscovery of known resistance mechanisms", lines)
 
 

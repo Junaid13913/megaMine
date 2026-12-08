@@ -234,6 +234,26 @@ def pubtator_pred(truth: pd.DataFrame) -> dict:
     return out
 
 
+def civicmine_pred(truth: pd.DataFrame, path: str, abstract_only: bool = False) -> dict:
+    """Baseline: CIViCmine (Lever et al., Genome Med 2019) predictive gene–drug–cancer sentences.
+    CIViCmine has no sensitivity/resistance label, so direction is not scored for it."""
+    cols = ["pmid", "section", "evidencetype", "cancer_normalized", "gene_normalized", "drug_normalized"]
+    cm = pd.read_csv(path, sep="\t", usecols=cols, dtype=str, low_memory=False)
+    cm = cm[cm.pmid.isin(set(truth["pmid"]))]
+    if abstract_only:
+        cm = cm[cm.section.fillna("").str.lower().isin({"abstract", "title"})]
+    cm = cm[cm.evidencetype.fillna("").str.lower().eq("predictive") & cm.drug_normalized.fillna("").str.strip().ne("")]
+    out = {}
+    for r in cm.itertuples():
+        o = out.setdefault(str(r.pmid), {"genes": set(), "drugs": set(), "pairs": set(), "triplets": set(),
+                                        "resist": {}, "no_direction": True})
+        g = norm_gene(r.gene_normalized); ds = set(split_drugs(r.drug_normalized)); cg = cancer_group(r.cancer_normalized)
+        o["genes"].add(g); o["drugs"] |= ds
+        for d in ds:
+            o["pairs"].add((g, d)); o["triplets"].add((g, d, cg))
+    return out
+
+
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
     out = []
     for system, g in df.groupby("system", sort=False):
@@ -263,6 +283,7 @@ def main():
     ap.add_argument("--chunk", type=int, default=50, help="PMIDs per megaMine run")
     ap.add_argument("--out", default="benchmark_results/b1_civic")
     ap.add_argument("--pubtator", action="store_true", help="also score PubTator3 relations as a baseline")
+    ap.add_argument("--civicmine", help="CIViCmine civicmine_sentences.tsv(.gz) — adds it as a baseline")
     ap.add_argument("--megamine-args", default="",
                     help='extra options passed to megaMine, e.g. "--use-pmc-fulltext" (quote them)')
     ap.add_argument("--exclude", nargs="*", default=[],
@@ -309,6 +330,13 @@ def main():
     if a.pubtator:
         print("   Baseline: PubTator3 relations…")
         scored.append(score(truth, pubtator_pred(truth), "PubTator3 relations"))
+    if a.civicmine:
+        print("   Baseline: CIViCmine (all sentences, and abstract/title sentences only)…")
+        secs = pd.read_csv(a.civicmine, sep="\t", usecols=["section"], dtype=str).section.str.lower().value_counts()
+        print("   CIViCmine sections:", secs.head(6).to_dict())
+        scored.append(score(truth, civicmine_pred(truth, a.civicmine), "CIViCmine"))
+        if secs.index.isin(["abstract", "title"]).any():
+            scored.append(score(truth, civicmine_pred(truth, a.civicmine, abstract_only=True), "CIViCmine (abstract only)"))
     per_pmid = pd.concat(scored, ignore_index=True)
     metrics = summarize(per_pmid)
 
@@ -330,7 +358,9 @@ def main():
     lines += ["Notes:",
               "- Co-occurrence only checks whether the curated names appear in the abstract; it is a recall "
               "ceiling, not a competing extractor (it would also 'find' every unrelated gene–drug pair).",
-              "- CIViC-supported fraction is a lower bound on precision because CIViC is not exhaustive."]
+              "- CIViC-supported fraction is a lower bound on precision because CIViC is not exhaustive.",
+              "- CIViCmine was built to assist CIViC curation and reads full texts; its scores on CIViC-cited papers "
+              "may be favoured. It has no sensitivity/resistance label, so direction is not scored for it."]
     write_summary(str(out / "SUMMARY.md"), "B1 — CIViC external validation", lines)
     print(metrics.to_string(index=False))
 

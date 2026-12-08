@@ -37,3 +37,15 @@ tests/output/
 benchmark_results/
 civic_evidence.tsv
 validation/final_tests/
+validation/civicmine_sentences.tsv.gz
+
+# local only
+*.bak_*
+figures_supp/
+lost_pmids.txt
+benchmark_results/
+cache/
+demo_data/
+maf_demo/
+demo_patient.maf
+*.maf
