@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use megaMine, please cite it as below."
+title: "megaMine: literature evidence mining for precision oncology"
+authors:
+  - family-names: Junaid
+    given-names: Muhammad
+    affiliation: "Ajou Precision Medicine Lab (APML), Ajou University School of Medicine"
+    email: junaidm@ajou.ac.kr
+version: 2.4.0
+date-released: 2026-12-08
+repository-code: "https://github.com/Junaid13913/megaMine"
+license-url: "https://github.com/Junaid13913/megaMine/blob/main/LICENSE"
+keywords: [precision oncology, text mining, PubMed, drug resistance, knowledge graph, MAF]
