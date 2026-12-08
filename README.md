@@ -6,14 +6,14 @@
 
 **Literature evidence for precision oncology, from PubMed.**
 
-megaMine reads PubMed abstracts and pulls out *gene – drug – cancer* evidence: which drug was
+megaMine reads PubMed abstracts and pulls out *gene - drug - cancer* evidence: which drug was
 tested for which altered gene in which cancer, and whether the paper reports benefit (efficacy)
 or **resistance**. Every result keeps its PubMed ID and the sentence it came from.
 
 On top of the extracted evidence it can
 
-- track how evidence for a gene–drug pair changes over time (e.g. resistance appearing),
-- flag gene–drug pairs where papers disagree (efficacy vs resistance),
+- track how evidence for a gene-drug pair changes over time (e.g. resistance appearing),
+- flag gene-drug pairs where papers disagree (efficacy vs resistance),
 - link drugs to ClinicalTrials.gov,
 - build a gene–drug–cancer knowledge graph,
 - make a **patient report** from a tumour mutation file (MAF), and
