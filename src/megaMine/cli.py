@@ -214,7 +214,7 @@ def _demo_maf() -> Path:
 
 
 def _run_patient(maf: Path, cancer: str, out: Path, max_records: int, years: str | None, vaf_min: float,
-                 open_report: bool) -> None:
+                 open_report: bool, year_binned: bool = True) -> None:
     cfg = load_config()
     if not cfg.get("email"):
         fail("Your email is not set yet.", "Run `megaMine setup` once (takes 1 minute).")
@@ -240,7 +240,7 @@ def _run_patient(maf: Path, cancer: str, out: Path, max_records: int, years: str
     t0 = time.time()
     _friendly_run(run_maf_pipeline, maf_path=str(maf), cancer=cancer, out_dir=str(out), email=cfg["email"],
                   api_key=cfg.get("ncbi_api_key", ""), hgnc_cache=cfg["hgnc_cache"], vaf_min=vaf_min,
-                  max_records=max_records, years=years, open_report=open_report)
+                  max_records=max_records, years=years, open_report=open_report, year_binned=year_binned)
     reports = [p for p in out.glob("*_megaMine_report.html") if p.stat().st_mtime >= t0 - 1]
     if not reports:
         hint = ("megaMine could not reach PubMed/HGNC (no internet connection?). Check your internet or VPN "
@@ -254,15 +254,15 @@ def _run_patient(maf: Path, cancer: str, out: Path, max_records: int, years: str
 
 def cmd_demo(a) -> None:
     say("🧪 megaMine demo — an invented lung-cancer example (KRAS G12C, STK11, TP53; no real patient data).")
-    say("   Uses a small search (30 papers per variant) so it finishes in a few minutes.\n")
-    _run_patient(_demo_maf(), "NSCLC", Path(a.out), max_records=a.max_records, years=None, vaf_min=0.0,
-                 open_report=not a.no_open)
+    say(f"   Uses a smaller search ({a.max_records} papers per variant, 2015 to now) so it finishes in a few minutes.\n")
+    _run_patient(_demo_maf(), "NSCLC", Path(a.out), max_records=a.max_records,
+                 years=f"2015-{time.localtime().tm_year}", vaf_min=0.0, open_report=not a.no_open)
 
 
 def cmd_patient(a) -> None:
     maf = Path(a.maf).expanduser()
     out = Path(a.out) if a.out else Path("megamine_results") / maf.stem
-    _run_patient(maf, a.cancer, out, a.max_records, a.years, a.vaf_min, not a.no_open)
+    _run_patient(maf, a.cancer, out, a.max_records, a.years, a.vaf_min, not a.no_open, not a.newest_only)
 
 
 def cmd_search(a) -> None:
@@ -289,13 +289,14 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("version", help="show the version")
     d = sub.add_parser("demo", help="run a short example patient")
     d.add_argument("--out", default="megamine_demo")
-    d.add_argument("--max-records", type=int, default=30, help=argparse.SUPPRESS)
+    d.add_argument("--max-records", type=int, default=120, help=argparse.SUPPRESS)
     d.add_argument("--no-open", action="store_true", help="do not open the report")
     p = sub.add_parser("patient", help="evidence report for one patient's MAF file")
     p.add_argument("maf", help="the patient's MAF file (tab-separated)")
     p.add_argument("--cancer", required=True, help=f"cancer type, e.g. NSCLC (known: {', '.join(CANCERS)})")
     p.add_argument("--out", help="output folder (default: megamine_results/<file name>)")
-    p.add_argument("--max-records", type=int, default=150, help="papers per variant (default 150)")
+    p.add_argument("--max-records", type=int, default=300, help="papers per variant (default 300, spread over the years)")
+    p.add_argument("--newest-only", action="store_true", help="use only the newest papers (faster, less balanced)")
     p.add_argument("--years", default=None, help="e.g. 2015-2025 (default: 2005 to this year)")
     p.add_argument("--vaf-min", type=float, default=0.0, help="ignore variants below this allele fraction")
     p.add_argument("--no-open", action="store_true", help="do not open the report")

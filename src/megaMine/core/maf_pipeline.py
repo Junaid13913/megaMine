@@ -396,7 +396,7 @@ def build_tiered_queries(gene:str, variant:str, alt_class:str,
 def run_tiered_queries(gene:str, variant:str, alt_class:str, cancer:str,
                         mutation_effect:str, email:str, api_key:str,
                         hgnc_cache:str, out_dir:Path,
-                        max_records:int, years:str) -> pd.DataFrame:
+                        max_records:int, years:str, year_binned:bool=False) -> pd.DataFrame:
     """
     FIX: Variant-specific output paths — no collisions.
     FIX: Errors logged, not suppressed.
@@ -427,6 +427,8 @@ def run_tiered_queries(gene:str, variant:str, alt_class:str, cancer:str,
             "--require-gene-and-drug",
             "--require-known-drug",
         ]
+        if year_binned:      # spread papers over the years instead of only the newest ones
+            sys.argv.append("--year-binned")
         try:
             run()
             df = pd.read_excel(out_p+".xlsx", sheet_name="Rows")
@@ -1168,7 +1170,7 @@ a{color:inherit;text-decoration:none}
   <div style="font-size:11.5px;color:var(--slate-700);line-height:1.6">
     <strong style="color:var(--slate-900)">Methodology:</strong>
     Somatic variants filtered to cancer-relevant genes.
-    PubMed queried by three-tier strategy:
+    PubMed queried by three-tier strategy (papers sampled across the publication years):
     (1)&nbsp;exact protein alteration (weight&nbsp;1.00),
     (2)&nbsp;alteration class (0.75),
     (3)&nbsp;gene-level (0.45).
@@ -1271,8 +1273,8 @@ a{color:inherit;text-decoration:none}
 
 
 def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
-                     hgnc_cache, vaf_min=0.0, max_records=150,
-                     top_drugs=3, years=None, open_report=True):
+                     hgnc_cache, vaf_min=0.0, max_records=300,
+                     top_drugs=3, years=None, open_report=True, year_binned=True):
     if not years:
         years = f"2005-{_dt.date.today().year}"
 
@@ -1335,7 +1337,8 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
     if not comutations:
         print("  None detected.")
 
-    print(f"\n[5/7] Three-tier literature queries ({years})...")
+    print(f"\n[5/7] Three-tier literature queries ({years}; "
+          f"{'spread over the years' if year_binned else 'newest papers first'}; {max_records//3} papers per tier)...")
     all_rows = []
     for _, mut in mutations.iterrows():
         gene     = str(mut["gene"])
@@ -1346,7 +1349,7 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
         print(f"  → {gene} {variant} ({altclass}) effect={mut_eff}:")
         df = run_tiered_queries(gene, variant, altclass, cancer,
                                 mut_eff, email, api_key, hgnc_cache,
-                                tmp, max_records//3, years)
+                                tmp, max_records//3, years, year_binned=year_binned)
         if len(df)>0:
             df["patient_variant"]  = variant
             df["patient_VAF"]      = mut["VAF"]
@@ -1404,15 +1407,18 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
 
     # FIX: query-gene consistency gate
     # Reject rows where query gene absent from biomarker AND evidence sentence
+    _ALIAS = {"ERBB2": {"HER2"}, "HER2": {"ERBB2"}}
     def query_gene_relation_valid(row) -> bool:
+        """The extracted biomarker must be the patient's gene (v2.4: a mention of the gene somewhere in the
+        abstract's conclusion is no longer enough — that let e.g. KRT17–osimertinib through as KRAS evidence).
+        Only when no biomarker was extracted do we fall back to the gene appearing in the evidence sentence."""
         qg   = str(row.get("query_gene","")).upper().strip()
         bm   = str(row.get("biomarker","")).upper().strip()
-        sent = " ".join(str(row.get(c,"")) for c in
-                        ["summary_sentence","conclusion","evidence_sentence"]
-                        ).upper()
         if not qg: return False
-        return (bm == qg or
-                re.search(rf"\b{re.escape(qg)}\b", sent) is not None)
+        if bm and bm not in ("NAN", "NONE"):
+            return bm == qg or bm in _ALIAS.get(qg, set())
+        sent = str(row.get("summary_sentence", "")).upper()
+        return re.search(rf"\b{re.escape(qg)}\b", sent) is not None
 
     combined["query_gene_relation_valid"] = combined.apply(
         query_gene_relation_valid, axis=1)
@@ -1428,6 +1434,14 @@ def run_maf_pipeline(maf_path, cancer, out_dir, email, api_key,
                      "llm_verified"] = "no"
         combined.loc[~combined["query_gene_relation_valid"],
                      "llm_reason"]   = "Rejected: query gene absent from relation"
+
+    from megaMine.utils.nontherapeutic import is_non_therapeutic
+    nt = combined["drug_primary"].apply(is_non_therapeutic) if "drug_primary" in combined.columns else False
+    if getattr(nt, "any", lambda: False)():
+        print(f"  ⚠️  Rejecting {int(nt.sum())} rows: not a cancer therapy "
+              f"({', '.join(sorted(combined.loc[nt, 'drug_primary'].astype(str).str.lower().unique())[:6])})")
+        combined.loc[nt, "llm_verified"] = "no"
+        combined.loc[nt, "llm_reason"]   = "Rejected: compound is not a cancer therapy"
 
     verified = combined[combined["llm_verified"]=="yes"].copy()
     print(f"  Relation-verified: {len(verified)}/{len(combined)}")
@@ -1694,12 +1708,14 @@ Examples:
     parser.add_argument("--ncbi-api-key", default="")
     parser.add_argument("--hgnc-cache",   default="")
     parser.add_argument("--vaf-min",      type=float, default=0.0)
-    parser.add_argument("--max-records",  type=int,   default=150,
-                        help="papers per variant, split over the three query tiers (default 150 = 50 per tier; the newest papers are used)")
+    parser.add_argument("--max-records",  type=int,   default=300,
+                        help="papers per variant, split over the three query tiers (default 300 = 100 per tier)")
     parser.add_argument("--top",          type=int,   default=3)
     parser.add_argument("--years",        default=f"2005-{_dt.date.today().year}",
                         help="publication years, e.g. 2015-2025 (default: 2005 to this year)")
     parser.add_argument("--no-open",      action="store_true", help="do not open the HTML report when done")
+    parser.add_argument("--newest-only",  action="store_true",
+                        help="take only the newest papers (old behaviour) instead of spreading them over the years")
     from megaMine import cli as _cli
     sys.argv = _cli.fill_from_config(sys.argv, {"--email": "email", "--ncbi-api-key": "ncbi_api_key",
                                                 "--hgnc-cache": "hgnc_cache"})
@@ -1712,7 +1728,7 @@ Examples:
         email=args.email, api_key=args.ncbi_api_key,
         hgnc_cache=args.hgnc_cache, vaf_min=args.vaf_min,
         max_records=args.max_records, top_drugs=args.top,
-        years=args.years, open_report=not args.no_open,
+        years=args.years, open_report=not args.no_open, year_binned=not args.newest_only,
     )
 
 if __name__ == "__main__":

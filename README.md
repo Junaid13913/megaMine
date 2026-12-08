@@ -54,7 +54,8 @@ The report and an Excel file are written to `megamine_results/my_patient/`.
 Known cancer types: NSCLC, breast cancer, colorectal cancer, acute myeloid leukemia,
 cholangiocarcinoma, gastrointestinal stromal tumor, thyroid cancer, urothelial carcinoma, lymphoma, glioma.
 
-Useful options: `--years 2015-2025`, `--max-records 300` (more papers per variant; slower),
+Papers are spread over the publication years (use `--newest-only` for only the newest).
+Useful options: `--years 2015-2025`, `--max-records 500` (more papers per variant; slower),
 `--vaf-min 0.05`, `--out folder`, `--no-open`.
 OncoKB annotation is added automatically if you enter an OncoKB token in `megaMine setup`
 (free for academic use: <https://www.oncokb.org/account/register>).
