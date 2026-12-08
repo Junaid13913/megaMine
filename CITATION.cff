@@ -6,8 +6,16 @@ authors:
     given-names: Muhammad
     affiliation: "Ajou Precision Medicine Lab (APML), Ajou University School of Medicine"
     email: junaidm@ajou.ac.kr
-version: 2.4.0
+version: 2.4.2
 date-released: 2026-12-08
+doi: 10.5281/zenodo.24963899
 repository-code: "https://github.com/Junaid13913/megaMine"
 license-url: "https://github.com/Junaid13913/megaMine/blob/main/LICENSE"
 keywords: [precision oncology, text mining, PubMed, drug resistance, knowledge graph, MAF]
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24963899
+    description: "All versions of megaMine"
+  - type: doi
+    value: 10.5281/zenodo.24963900
+    description: "v2.3-benchmark, frozen version used for all manuscript results"

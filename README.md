@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml/badge.svg)](https://github.com/Junaid13913/megaMine/actions/workflows/tests.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-0a7d72)
-<!-- DOI badge added after Zenodo assigns it -->
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24963899.svg)](https://doi.org/10.5281/zenodo.24963899)
 
 **Literature evidence for precision oncology, from PubMed.**
 
@@ -148,8 +148,15 @@ pip install -e ".[test]" && pytest -q      # runs offline
 
 ## Citation
 
-If you use megaMine, please cite the software (see `CITATION.cff`; the Zenodo DOI is added at release)
-and the manuscript (in preparation).
+If you use megaMine, please cite the software:
+
+> Junaid M. *megaMine: literature evidence mining for precision oncology.* Zenodo. https://doi.org/10.5281/zenodo.24963899
+
+- All versions (always the latest): [10.5281/zenodo.24963899](https://doi.org/10.5281/zenodo.24963899)
+- **v2.3-benchmark**, the frozen version behind every result in the manuscript: [10.5281/zenodo.24963900](https://doi.org/10.5281/zenodo.24963900)
+- v2.4.0: [10.5281/zenodo.24963901](https://doi.org/10.5281/zenodo.24963901)
+
+The manuscript describing megaMine is in preparation.
 
 ## License
 

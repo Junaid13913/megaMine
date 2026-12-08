@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4.2 — 2026-12-08
+- Zenodo DOIs in README and CITATION.cff (all versions: 10.5281/zenodo.24963899; v2.3-benchmark: 10.5281/zenodo.24963900).
+- Python 3.10 or newer (3.9 is end-of-life); tests run on Python 3.10 and 3.13, Ubuntu and macOS.
+- Internal planning notes and old figure drafts removed from the repository.
+
+## v2.4.1 — 2026-12-08
+- Same code as v2.4.0 plus the repository tidy-up and CI (released before the DOI files were added).
+
 ## v2.4.0 — 2026-12-08
 Everyday-use release. **Extraction is identical to v2.3-benchmark.**
 
