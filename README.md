@@ -72,7 +72,7 @@ OncoKB annotation is added automatically if you enter an OncoKB token in `megaMi
 
 > **Privacy.** The MAF file stays on computer. megaMine only sends gene, variant, drug and cancer
 > names (e.g. "KRAS G12C", "NSCLC") to PubMed, ClinVar and ClinicalTrials.gov (and OncoKB if you added
-> a token) — never sample IDs or the file itself. Keep real patient files out of git (`*.maf` is in `.gitignore`).
+> a token), never sample IDs or the file itself. Keep real patient files out of git (`*.maf` is in `.gitignore`).
 
 ### A literature search
 
