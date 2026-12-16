@@ -210,6 +210,27 @@ def bootstrap_prf(gold: Sequence[bool], pred: Sequence[bool], n_boot: int = 2000
     return pd.DataFrame(rows)
 
 
+def weighted_prf(gold, pred, w, n_boot=2000, seed=RNG_SEED) -> dict:
+    """Weighted precision/recall/F1 with bootstrap 95% CIs (used by B9)."""
+    g, p, w = np.asarray(gold, bool), np.asarray(pred, bool), np.asarray(w, float)
+
+    def calc(idx):
+        gi, pi, wi = g[idx], p[idx], w[idx]
+        return prf_from_counts(wi[gi & pi].sum(), wi[~gi & pi].sum(), wi[gi & ~pi].sum())
+
+    allidx = np.arange(g.size)
+    point = calc(allidx)
+    rng = np.random.default_rng(seed)
+    boots = [calc(rng.integers(0, g.size, g.size)) for _ in range(n_boot)]
+    res = {"n_items": int(g.size), "TP": int((g & p).sum()), "FP": int((~g & p).sum()),
+           "FN": int((g & ~p).sum()), "TN": int((~g & ~p).sum())}
+    for k, v in point.items():
+        b = np.array([x[k] for x in boots if x[k] == x[k]])
+        res[k] = v
+        res[f"{k}_ci"] = (float(np.quantile(b, .025)), float(np.quantile(b, .975))) if b.size else (np.nan, np.nan)
+    return res
+
+
 def cohen_kappa(a: Sequence, b: Sequence) -> float:
     a = pd.Series(list(a), dtype=object).fillna("").astype(str).str.strip().str.lower()
     b = pd.Series(list(b), dtype=object).fillna("").astype(str).str.strip().str.lower()

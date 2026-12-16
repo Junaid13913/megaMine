@@ -1,8 +1,8 @@
 """
 B0 — Case-study runs across clinical areas (+ runtime scaling).
 
-Produces the megaMine reports that B3 (ablation) and B4 (gold-standard sampling)
-use, and a generalisation table showing megaMine is not tuned to EGFR only.
+Produces the megaMine reports that B3 (ablation)
+uses, and a generalisation table showing megaMine is not tuned to EGFR only.
 
 Usage: python benchmarks/b0_case_studies.py --out benchmark_results/b0_cases [--per-year 20] [--scaling]
 """
@@ -93,7 +93,7 @@ def main():
         lines += ["", "## Runtime scaling", ""] + [f"- {r.max_records} records → {r.papers} papers, "
                                                    f"{r.rows} rows, {r.minutes} min" for r in scale.itertuples()]
     write_summary(str(out / "SUMMARY.md"), "B0 — Case studies across clinical areas", lines)
-    print(f"\nReports for B3/B4: {out}/*_report.xlsx")
+    print(f"\nReports for B3: {out}/*_report.xlsx")
 
 
 if __name__ == "__main__":

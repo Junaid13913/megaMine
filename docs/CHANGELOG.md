@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.4.4 - 2026-12-16
+- Benchmarks: unused benchmark scripts removed; benchmarks/README now lists the
+  eight benchmarks reported in the paper (B0–B3, B6–B9) with run commands.
+- `benchmarks/b7_export_for_R.py`: exports the Figure 4 source data for the R figure scripts.
+- No change to megaMine itself: extraction and ranking are identical to v2.3-benchmark.
+
 ## v2.4.3 - 2026-12-08
 - `megaMine demo --search`: a short literature-search example (EGFR and osimertinib, knowledge graph and trial linkage).
 - `examples/literature_search_example.py` (Python) and a sample of the evidence table in the README.

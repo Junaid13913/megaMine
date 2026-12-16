@@ -41,8 +41,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (fetch_abstracts, load_rows, norm_drug, norm_gene, pmid_query, run_megamine,
-                    split_drugs, write_summary)
-from b5_score_gold import weighted_prf
+                    split_drugs, weighted_prf, write_summary)
 
 CLASS_WORDS = re.compile(r"\b(inhibitors?|tkis?|therap(y|ies)|chemotherap\w*|agents?|antibod\w*|blockade|"
                          r"targeted|drugs?|treatment|compounds?|analogs?|antagonists?|blockers?)\b", re.I)
