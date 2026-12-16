@@ -1,5 +1,5 @@
 """
-B9 — Public gold standard: the CIViCmine annotated corpus (Lever et al., Genome Med 2019).
+B7 — Public gold standard: the CIViCmine annotated corpus (Lever et al., Genome Med 2019).
 
 Why: an independent, expert-made test set (3 annotators per sentence, majority vote, MIT licence)
 that megaMine was never developed on. CIViCmine's own classifier trained only on the training half,
@@ -23,8 +23,8 @@ Fairness notes (state them in the paper):
     (CIViCmine's reweighting to approximate randomly selected literature).
 
 Usage:
-  python benchmarks/b9_public_gold.py --corpus ../civicmine/data/test_unpacked/testing \
-      --civicmine validation/civicmine_sentences.tsv.gz --out benchmark_results/b9_public_gold
+  python benchmarks/b7_public_gold.py --corpus ../civicmine/data/test_unpacked/testing \
+      --civicmine validation/civicmine_sentences.tsv.gz --out benchmark_results/b7_public_gold
   (add --rows <megamine_rows.xlsx> to reuse an existing megaMine run)
 """
 from __future__ import annotations
@@ -240,7 +240,7 @@ def main():
     ap.add_argument("--chunk", type=int, default=100)
     ap.add_argument("--megamine-args", default="")
     ap.add_argument("--no-abstract-check", action="store_true", help="skip fetching abstracts (offline testing)")
-    ap.add_argument("--out", default="benchmark_results/b9_public_gold")
+    ap.add_argument("--out", default="benchmark_results/b7_public_gold")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
@@ -315,7 +315,7 @@ def main():
                 res.append({"subset": sub, "weighting": wname, "system": lab, **r})
     res = pd.DataFrame(res)
 
-    with pd.ExcelWriter(out / "b9_public_gold_results.xlsx") as xw:
+    with pd.ExcelWriter(out / "b7_public_gold_results.xlsx") as xw:
         res.to_excel(xw, sheet_name="metrics", index=False)
         items.assign(gene_names=items.gene_names.map(lambda s: "; ".join(sorted(s))),
                      drug_names=items.drug_names.map(lambda s: "; ".join(sorted(s)))) \
@@ -332,7 +332,7 @@ def main():
             lines.append(f"| {r.system} | {f(r.precision, r.precision_ci)} | {f(r.recall, r.recall_ci)} | "
                          f"{f(r.f1, r.f1_ci)} | {r.TP}/{r.FP}/{r.FN} |")
         lines.append("")
-    write_summary(str(out / "SUMMARY.md"), "B9 — Public gold standard (CIViCmine test corpus)", lines)
+    write_summary(str(out / "SUMMARY.md"), "B7 — Public gold standard (CIViCmine test corpus)", lines)
     show = res[res.weighting == "unweighted"][["subset", "system", "precision", "recall", "f1", "TP", "FP", "FN"]]
     print(show.round(3).to_string(index=False))
     print(f"   📝 {out/'SUMMARY.md'}")

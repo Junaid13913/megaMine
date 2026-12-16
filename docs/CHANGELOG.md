@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.4.5 - 2026-12-16
+- Benchmark scripts numbered B0–B7, matching the manuscript; README updated.
+- No change to megaMine itself: extraction and ranking are identical to v2.3-benchmark.
+
 ## v2.4.4 - 2026-12-16
 - Benchmarks: unused benchmark scripts removed; benchmarks/README now lists the
   eight benchmarks reported in the paper (B0–B3, B6–B9) with run commands.

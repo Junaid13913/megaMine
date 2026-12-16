@@ -1,5 +1,5 @@
 """
-B6 post-processing: standardise cancer labels in the big-run evidence base and draw the corpus overview figure.
+B4 post-processing: standardise cancer labels in the big-run evidence base and draw the corpus overview figure.
 
 Why: megaMine's per-row cancer label is sometimes a sentence fragment (e.g. "Overexpression In Breast Carcinoma").
 At corpus scale these inflate the count of 'unique cancers'. This analysis-level step (megaMine's extraction is
@@ -9,13 +9,13 @@ unchanged) maps every label to
                   otherwise '<Group> (unspecified subtype)' or 'Cancer, unspecified'.
 
 Outputs (in --out):
-  b6_evidence_clean.csv.gz       evidence rows + cancer_group, cancer_clean, year
-  b6_cancer_mapping.xlsx         raw label → clean label → group, with row counts (for the supplement)
-  b6_nontherapeutic_flagged.xlsx rows removed because the 'drug' is a non-therapeutic compound (e.g. serine)
-  b6_corpus_stats_clean.json     numbers for the paper
+  b4_evidence_clean.csv.gz       evidence rows + cancer_group, cancer_clean, year
+  b4_cancer_mapping.xlsx         raw label → clean label → group, with row counts (for the supplement)
+  b4_nontherapeutic_flagged.xlsx rows removed because the 'drug' is a non-therapeutic compound (e.g. serine)
+  b4_corpus_stats_clean.json     numbers for the paper
   FigS_corpus_overview.pdf/.svg/.png + source data
 
-Usage: python benchmarks/b6_postprocess.py --run benchmark_results/b6_big_run --out figures
+Usage: python benchmarks/b4_postprocess.py --run benchmark_results/b4_big_run --out figures
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import norm_cancer
+from common import norm_cancer, run_file
 from make_figures import C_CM, C_MM, C_NEUTRAL, C_RES, C_TEXT, C_TEXT2, FULL_W, MM, panel, plt, save
 
 GROUPS = [   # (group label, keywords) — first match wins
@@ -93,13 +93,13 @@ def year_map(run: Path) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run", default="benchmark_results/b6_big_run")
+    ap.add_argument("--run", default="benchmark_results/b4_big_run")
     ap.add_argument("--out", default="figures")
     ap.add_argument("--min-rows", type=int, default=10, help="rows needed to keep a fine-grained cancer type")
     a = ap.parse_args()
     run, out = Path(a.run), Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
-    ev = pd.read_csv(run / "b6_evidence_all.csv.gz", low_memory=False)
+    ev = pd.read_csv(run_file(run, "b4_evidence_all.csv.gz"), low_memory=False)
     ev["pmid"] = ev["pmid"].astype(str).str.replace(r"\.0$", "", regex=True)
     ev["drug_nontherapeutic"] = ev["drug_primary"].astype(str).str.strip().str.lower().isin(NON_THERAPEUTIC)
     flagged = ev.loc[ev.drug_nontherapeutic, "drug_primary"].str.lower().value_counts()
@@ -132,9 +132,9 @@ def main():
     ev["year"] = ev["pmid"].map(ym)
     if ycol:
         ev["year"] = ev["year"].fillna(pd.to_numeric(ev[ycol], errors="coerce"))
-    ev.to_csv(run / "b6_evidence_clean.csv.gz", index=False)
-    flagged.rename_axis("drug").reset_index(name="rows").to_excel(run / "b6_nontherapeutic_flagged.xlsx", index=False)
-    mp.to_excel(run / "b6_cancer_mapping.xlsx", index=False)
+    ev.to_csv(run / "b4_evidence_clean.csv.gz", index=False)
+    flagged.rename_axis("drug").reset_index(name="rows").to_excel(run / "b4_nontherapeutic_flagged.xlsx", index=False)
+    mp.to_excel(run / "b4_cancer_mapping.xlsx", index=False)
 
     is_res = ev.get("resistance_evidence", pd.Series("", index=ev.index)).astype(str).str.lower().eq("yes")
     ver = ev.get("llm_verified", pd.Series("", index=ev.index)).astype(str).str.lower().eq("yes")
@@ -158,7 +158,7 @@ def main():
         "fragment_labels": int(mp.fragment.sum()),
         "fragment_rows_pct": round(100 * mp.loc[mp.fragment, "rows"].sum() / max(has_c.sum(), 1), 2),
     }
-    json.dump(stats, open(run / "b6_corpus_stats_clean.json", "w"), indent=2)
+    json.dump(stats, open(run / "b4_corpus_stats_clean.json", "w"), indent=2)
     print("📊 " + json.dumps(stats, indent=1))
 
     # ── corpus overview figure ──
@@ -222,7 +222,7 @@ def main():
 
     save(fig, out, "FigS_corpus_overview")
     pd.DataFrame(rows).to_excel(out / "FigS_corpus_overview_source_data.xlsx", index=False)
-    print(f"   💾 {run / 'b6_evidence_clean.csv.gz'}  |  {run / 'b6_cancer_mapping.xlsx'}")
+    print(f"   💾 {run / 'b4_evidence_clean.csv.gz'}  |  {run / 'b4_cancer_mapping.xlsx'}")
 
 
 if __name__ == "__main__":

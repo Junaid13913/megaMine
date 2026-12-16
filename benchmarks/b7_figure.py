@@ -1,5 +1,5 @@
 """
-Figure 7 — Expert gold standard (CIViCmine annotated corpus, B9), precision–recall style.
+Figure 7 — Expert gold standard (CIViCmine annotated corpus, B7), precision–recall style.
 
   a  Precision–recall on the CIViCmine TEST sentences: megaMine curves (verifier-confidence sweep; abstracts and
      + PMC full text), CIViCmine and the co-occurrence baseline; iso-F1 contours; bootstrap 95% CI crosses
@@ -8,8 +8,8 @@ Figure 7 — Expert gold standard (CIViCmine annotated corpus, B9), precision–
   d  Why megaMine missed expert relations (manual review of abstract-sentence misses)
 
 Usage:
-  python benchmarks/b9_figure.py --abstract benchmark_results/b9_public_gold/b9_public_gold_results.xlsx \
-      --fulltext benchmark_results/b9_public_gold_fulltext2/b9_public_gold_results.xlsx --out figures
+  python benchmarks/b7_figure.py --abstract benchmark_results/b7_public_gold/b7_public_gold_results.xlsx \
+      --fulltext benchmark_results/b7_public_gold_fulltext2/b7_public_gold_results.xlsx --out figures
 """
 from __future__ import annotations
 
@@ -126,8 +126,8 @@ def metric(df, subset, system):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--abstract", required=True, help="b9_public_gold_results.xlsx of the default (abstract) run")
-    ap.add_argument("--fulltext", help="b9_public_gold_results.xlsx of the --use-pmc-fulltext run")
+    ap.add_argument("--abstract", required=True, help="b7_public_gold_results.xlsx of the default (abstract) run")
+    ap.add_argument("--fulltext", help="b7_public_gold_results.xlsx of the --use-pmc-fulltext run")
     ap.add_argument("--out", default="figures")
     a = ap.parse_args()
     ia = pd.read_excel(a.abstract, sheet_name="items")
@@ -136,7 +136,7 @@ def main():
     mt = pd.read_excel(a.fulltext, sheet_name="metrics") if a.fulltext else None
     for d in [x for x in (ia, it) if x is not None]:
         if "score_megamine" not in d.columns:
-            raise SystemExit("items sheet has no 'score_megamine': rerun b9_public_gold.py (new version) with --rows")
+            raise SystemExit("items sheet has no 'score_megamine': rerun b7_public_gold.py (new version) with --rows")
         d["key"] = d["sid"].astype(str) + "|" + d["gk"].astype(str) + "|" + d["dk"].astype(str)
     if it is not None:   # align the two runs item by item
         it = it.set_index("key").reindex(ia["key"]).reset_index()

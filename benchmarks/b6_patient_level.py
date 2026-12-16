@@ -1,5 +1,5 @@
 """
-B8 — Patient-level benchmark: direction-aware megaMine ranking vs a mention-count ranking.
+B6 — Patient-level benchmark: direction-aware megaMine ranking vs a mention-count ranking.
 
 Question: given a patient's tumour mutations (MAF) and cancer type, does the ranked drug list
   (a) contain the therapies CIViC supports for that patient (as in Ryu et al., Bioinformatics 2026), and
@@ -25,10 +25,10 @@ A secondary, stricter variant-level truth requires the exact protein change or a
 'Mutation' profile.
 
 Usage:
-  python benchmarks/b8_patient_level.py --civic validation/nightly-ClinicalEvidenceSummaries.tsv \
+  python benchmarks/b6_patient_level.py --civic validation/nightly-ClinicalEvidenceSummaries.tsv \
       --cohort breast:cptac/brca_cptac_2020/data_mutations.txt \
       --cohort colorectal:cptac/coad_cptac_2019/data_mutations.txt ... \
-      --n-per-cancer 30 --out benchmark_results/b8_patient
+      --n-per-cancer 30 --out benchmark_results/b6_patient
   Add --dry-run first to see how many PubMed queries it will make.
 """
 from __future__ import annotations
@@ -245,7 +245,7 @@ def main():
     ap.add_argument("--years", default="2000-2025")
     ap.add_argument("--drug-list", help="drug dictionary for the mention-count arm (default: megaMine's whitelist)")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--out", default="benchmark_results/b8_patient")
+    ap.add_argument("--out", default="benchmark_results/b6_patient")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     cache = out / "cache"; cache.mkdir(exist_ok=True)
@@ -432,7 +432,7 @@ def main():
     primary = dev.sort_values("utility", ascending=False).arm.iloc[0] if len(dev) else "megaMine strict"
     print(f"🎯 primary megaMine arm chosen on dev patients (top10 − resistant-in-top10): {primary}")
 
-    with pd.ExcelWriter(out / "b8_patient_results.xlsx") as xw:
+    with pd.ExcelWriter(out / "b6_patient_results.xlsx") as xw:
         summ.to_excel(xw, sheet_name="summary", index=False)
         res.to_excel(xw, sheet_name="per_patient", index=False)
 
@@ -453,7 +453,7 @@ def main():
                              f"{pc(r.top1)} | {pc(r.any)} | {pc(r.resist_in_top10)} (n={r.resistance_eligible}) | {pc(r.resist_warned)} |")
             p_ = summ[(summ.truth_level == lvl) & (summ.patients == part) & summ.arm.str.startswith("McNemar")]
             lines += [""] + [f"- {r.arm}: p = {r.p:.3g}" for r in p_.itertuples()] + [""]
-    write_summary(str(out / "SUMMARY.md"), "B8 — Patient-level benchmark (CPTAC × CIViC)", lines)
+    write_summary(str(out / "SUMMARY.md"), "B6 — Patient-level benchmark (CPTAC × CIViC)", lines)
     show = summ[summ.truth_level.isin(["gene", "gene_AB"]) & summ.patients.isin(["dev", "test"]) & summ.arm.isin(ARMS)][
         ["truth_level", "patients", "arm", "eligible_patients", "empty_lists", "top10", "top5", "top1", "any", "resist_in_top10", "resist_warned"]]
     print(show.round(3).to_string(index=False))

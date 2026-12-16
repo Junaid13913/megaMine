@@ -14,7 +14,7 @@ Modules:
     validation/benchmarks.py    — system comparison
 """
 
-__version__ = "2.4.4"
+__version__ = "2.4.5"
 __author__  = "Muhammad Junaid"
 
 

@@ -1,5 +1,5 @@
 """
-B6 — Big run: mine the precision-oncology literature with megaMine (v2.3), sharded and resumable.
+B4 — Big run: mine the precision-oncology literature with megaMine (v2.3), sharded and resumable.
 
 Steps
   1. Collect PMIDs for the corpus query, year by year. PubMed ESearch returns at most 9,999 IDs per
@@ -13,9 +13,9 @@ Steps
      corpus statistics for the paper (papers, rows, genes, drugs, cancers, throughput).
 
 Usage
-  python benchmarks/b6_big_run.py --count-only                 # how many papers? (about 1 minute)
-  caffeinate -i python benchmarks/b6_big_run.py --out benchmark_results/b6_big_run [--max-papers 300000]
-  python benchmarks/b6_big_run.py --out benchmark_results/b6_big_run --merge-only
+  python benchmarks/b4_big_run.py --count-only                 # how many papers? (about 1 minute)
+  caffeinate -i python benchmarks/b4_big_run.py --out benchmark_results/b4_big_run [--max-papers 300000]
+  python benchmarks/b4_big_run.py --out benchmark_results/b4_big_run --merge-only
 """
 from __future__ import annotations
 
@@ -137,16 +137,16 @@ def merge(out: Path, d: pd.DataFrame, shard_size: int, t_total: float | None = N
             load_rows(p).to_csv(c, index=False)
         r = pd.read_csv(c, low_memory=False)
         if len(r):
-            r["b6_shard"] = p.name.split("_report")[0]
+            r["b4_shard"] = p.name.split("_report")[0]
             frames.append(r)
         if i % 100 == 0:
             print(f"   merged {i}/{len(shards)} shards")
     if not frames:
         print("Nothing to merge yet."); return
     ev = pd.concat(frames, ignore_index=True)
-    ev.to_csv(out / "b6_evidence_all.csv.gz", index=False)
+    ev.to_csv(out / "b4_evidence_all.csv.gz", index=False)
     try:
-        ev.to_parquet(out / "b6_evidence_all.parquet", index=False)
+        ev.to_parquet(out / "b4_evidence_all.parquet", index=False)
     except Exception:
         pass
     col = lambda *ns: next((n for n in ns if n in ev.columns), None)
@@ -168,12 +168,12 @@ def merge(out: Path, d: pd.DataFrame, shard_size: int, t_total: float | None = N
     }
     if t_total:
         stats["wall_clock_hours_this_session"] = round(t_total / 3600, 2)
-    json.dump(stats, open(out / "b6_corpus_stats.json", "w"), indent=2)
-    lines = ["# B6 — Big run (megaMine v2.3)", ""] + [f"- **{k.replace('_', ' ')}**: {v:,}" if isinstance(v, int)
+    json.dump(stats, open(out / "b4_corpus_stats.json", "w"), indent=2)
+    lines = ["# B4 — Big run (megaMine v2.3)", ""] + [f"- **{k.replace('_', ' ')}**: {v:,}" if isinstance(v, int)
                                                     else f"- **{k.replace('_', ' ')}**: {v}" for k, v in stats.items()]
     (out / "SUMMARY.md").write_text("\n".join(lines) + "\n")
     print("📊 " + json.dumps(stats, indent=1))
-    print(f"   💾 {out / 'b6_evidence_all.csv.gz'}")
+    print(f"   💾 {out / 'b4_evidence_all.csv.gz'}")
 
 
 def main():
@@ -187,7 +187,7 @@ def main():
                     help='extra megaMine flags, e.g. --megamine-args="--output-graph --link-trials"')
     ap.add_argument("--count-only", action="store_true")
     ap.add_argument("--merge-only", action="store_true")
-    ap.add_argument("--out", default="benchmark_results/b6_big_run")
+    ap.add_argument("--out", default="benchmark_results/b4_big_run")
     a = ap.parse_args()
     out = Path(a.out); (out / "shards").mkdir(parents=True, exist_ok=True)
     y0, y1 = map(int, a.years.split("-"))

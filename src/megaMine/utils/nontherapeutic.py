@@ -1,6 +1,6 @@
 """Compounds that the drug vocabulary recognises but that are not cancer therapies in a patient report
 (amino acids, metabolites, nutrients, ions, lab reagents). Used only to filter patient (MAF) reports;
-extraction itself is unchanged. The B6 analysis uses the same core list (benchmarks/b6_postprocess.py)."""
+extraction itself is unchanged. The B4 analysis uses the same core list (benchmarks/b4_postprocess.py)."""
 
 NON_THERAPEUTIC = {
     # amino acids

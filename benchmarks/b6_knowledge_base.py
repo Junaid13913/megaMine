@@ -1,12 +1,12 @@
 """
-B8 version 2 — Patient-level benchmark on the B6 evidence base (same literature for both arms).
+B6 knowledge base — Patient-level benchmark on the B4 evidence base (same literature for both arms).
 
-Same 150 CPTAC patients, same dev/test split, same CIViC truth and metrics as B8 (b8_patient_level.py), but
-instead of small live PubMed searches both arms use the SAME corpus: the 121,852 abstracts of the B6 big run.
+Same 150 CPTAC patients, same dev/test split, same CIViC truth and metrics as B6 (b6_patient_level.py), but
+instead of small live PubMed searches both arms use the SAME corpus: the 121,852 abstracts of the B4 big run.
 The only difference between the arms is counting versus reading.
 
 Arms (pre-defined; all reported):
-  megaMine strict    — B6 evidence rows for the patient's mutated genes, verified, same cancer group;
+  megaMine strict    — B4 evidence rows for the patient's mutated genes, verified, same cancer group;
                        megaMine's own build_patient_drug_ranking (efficacy − resistance), net > 0
   megaMine relaxed   — same, all extracted rows (no verifier filter)
   megaMine relaxed+  — relaxed same-cancer drugs first, then drugs supported in other cancers
@@ -17,8 +17,8 @@ Evidence specificity follows megaMine's MAF tiers: a row naming the patient's ex
 'exact alteration' tier (weight 1.00), otherwise 'gene level' (0.45).
 
 Usage:
-  python benchmarks/b8v2_knowledge_base.py --run benchmark_results/b6_big_run --civic civic_evidence.tsv \
-      --cohort breast:$C/brca_cptac_2020/data_mutations.txt ... --out benchmark_results/b8v2
+  python benchmarks/b6_knowledge_base.py --run benchmark_results/b4_big_run --civic civic_evidence.tsv \
+      --cohort breast:$C/brca_cptac_2020/data_mutations.txt ... --out benchmark_results/b6_kb
   (first run downloads the corpus abstracts once, cached and resumable)
 """
 from __future__ import annotations
@@ -34,8 +34,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import RNG_SEED, cancer_group, fetch_abstracts, norm_drug
-from b8_patient_level import (boot_rate, eval_list, load_civic, load_cohort, load_drug_vocab, mcnemar_exact,
+from common import RNG_SEED, cancer_group, fetch_abstracts, norm_drug, run_file
+from b6_patient_level import (boot_rate, eval_list, load_civic, load_cohort, load_drug_vocab, mcnemar_exact,
                               patient_truth, short_aa)
 
 GROUP_WORDS = {   # cancer words for the mention-count arm (same groups as common.cancer_group)
@@ -100,19 +100,19 @@ def mention_index(abstracts: dict, genes: set, vocab: set, cache: Path) -> pd.Da
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--run", default="benchmark_results/b6_big_run")
+    ap.add_argument("--run", default="benchmark_results/b4_big_run")
     ap.add_argument("--civic", required=True)
     ap.add_argument("--cohort", action="append", required=True)
     ap.add_argument("--n-per-cancer", type=int, default=30)
     ap.add_argument("--drug-list")
-    ap.add_argument("--out", default="benchmark_results/b8v2")
+    ap.add_argument("--out", default="benchmark_results/b6_kb")
     a = ap.parse_args()
     run, out = Path(a.run), Path(a.out); out.mkdir(parents=True, exist_ok=True)
     cache = out / "cache"; cache.mkdir(exist_ok=True)
     rng = np.random.default_rng(RNG_SEED)
     from megaMine.core import maf_pipeline as mp
 
-    # identical patients and split to B8
+    # identical patients and split to B6
     civ = load_civic(a.civic)
     patients = []
     for spec in a.cohort:
@@ -126,10 +126,10 @@ def main():
         perm = np.random.default_rng(RNG_SEED + 7).permutation(len(ss))
         for k_, idx in enumerate(perm):
             split[ss[idx]] = "dev" if k_ < len(ss) // 2 else "test"
-    print(f"👥 {len(patients)} patients (same as B8)")
+    print(f"👥 {len(patients)} patients (same as B6)")
 
-    # evidence base (cleaned B6 output)
-    ev = pd.read_csv(run / "b6_evidence_clean.csv.gz", low_memory=False)
+    # evidence base (cleaned B4 output)
+    ev = pd.read_csv(run_file(run, "b4_evidence_clean.csv.gz"), low_memory=False)
     ev["biomarker"] = ev["biomarker"].astype(str).str.upper().str.strip()
     ev["grp"] = ev.get("cancer_clean", ev.get("canonical_cancer_type", "")).fillna("").astype(str).map(cancer_group)
     ev["_txt"] = (ev.get("alteration", pd.Series("", index=ev.index)).fillna("").astype(str) + " " +
@@ -238,11 +238,11 @@ def main():
     dev = dev.assign(utility=dev.top10.fillna(0) - dev.resist_in_top10.fillna(0))
     primary = dev.sort_values("utility", ascending=False).arm.iloc[0] if len(dev) else "megaMine strict"
     print(f"🎯 primary megaMine arm chosen on dev patients (top10 − resistant-in-top10): {primary}")
-    with pd.ExcelWriter(out / "b8v2_results.xlsx") as xw:
+    with pd.ExcelWriter(out / "b6_kb_results.xlsx") as xw:
         summ.to_excel(xw, sheet_name="summary", index=False)
         res.to_excel(xw, sheet_name="per_patient", index=False)
     pc = lambda v: "n/a" if v != v else f"{100 * v:.0f}%"
-    lines = [f"{len(patients)} CPTAC patients; evidence base = B6 big run ({len(ev):,} rows); mention counts on the "
+    lines = [f"{len(patients)} CPTAC patients; evidence base = B4 big run ({len(ev):,} rows); mention counts on the "
              f"same corpus ({len(idx):,} qualifying abstracts). Primary megaMine arm (chosen on dev): **{primary}**.", ""]
     for lvl in ["gene", "gene_AB"]:
         for part in ["test", "all"]:
@@ -255,7 +255,7 @@ def main():
             p_ = summ[(summ.truth_level == lvl) & (summ.patients == part) & summ.arm.str.startswith("McNemar")]
             lines += [""] + [f"- {r.arm}: p = {r.p:.3g}" for r in p_.itertuples()] + [""]
     from common import write_summary
-    write_summary(str(out / "SUMMARY.md"), "B8 v2 — Patient level on the B6 evidence base", lines)
+    write_summary(str(out / "SUMMARY.md"), "B6 knowledge base — Patient level on the B4 evidence base", lines)
     show = summ[summ.truth_level.isin(["gene", "gene_AB"]) & summ.patients.isin(["dev", "test"]) & summ.arm.isin(ARMS)][
         ["truth_level", "patients", "arm", "eligible_patients", "empty_lists", "top10", "top5", "top1",
          "resist_in_top10", "resist_warned"]]

@@ -1,5 +1,5 @@
 """
-B7 — Knowledge-graph analysis: structure, resistance/contradiction subnetworks, and
+B5 — Knowledge-graph analysis: structure, resistance/contradiction subnetworks, and
 temporal link prediction (machine learning on the megaMine evidence network).
 
 The graph is built directly from megaMine's evidence rows (gene–drug–cancer, with year,
@@ -18,8 +18,8 @@ evidence type and refined resistance), so it reflects exactly what megaMine extr
                      later window, so the test period is never seen during training
                    Metrics: AUROC and average precision, bootstrap 95% CI; random baseline.
 
-Usage: python benchmarks/b7_knowledge_graph.py --reports benchmark_results/b0_cases/*_report.xlsx \
-           --split-year 2021 --out benchmark_results/b7_kg
+Usage: python benchmarks/b5_knowledge_graph.py --reports benchmark_results/b0_cases/*_report.xlsx \
+           --split-year 2021 --out benchmark_results/b5_kg
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ C_INK, C_GREY, C_GRID = "#262421", "#9c968e", "#ebe8e3"
 
 # ───────────────────────── evidence rows -> tidy table ─────────────────────────
 def tidy(rows: pd.DataFrame) -> pd.DataFrame:
-    if "drug_nontherapeutic" in rows.columns:            # B6 clean evidence: drop flagged non-drugs
+    if "drug_nontherapeutic" in rows.columns:            # B4 clean evidence: drop flagged non-drugs
         rows = rows[~rows["drug_nontherapeutic"].astype(str).str.lower().isin({"true", "1", "yes"})]
     cc = next(c for c in ("cancer_clean", "canonical_cancer_type", "cancer_type") if c in rows.columns)
     d = pd.DataFrame({
@@ -403,7 +403,7 @@ def main():
     ap.add_argument("--top-n", type=int, default=70, help="edges drawn in the network panel")
     ap.add_argument("--neg-sampling", choices=["random", "degree", "both"], default="both",
                     help="negatives for link prediction: uniform (standard) or degree-matched (controls for popularity)")
-    ap.add_argument("--out", default="benchmark_results/b7_kg")
+    ap.add_argument("--out", default="benchmark_results/b5_kg")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
@@ -440,7 +440,7 @@ def main():
 
     figure(G, d, lp, out, a.min_each, a.minority, a.top_n, lp2)
     nx.write_graphml(nx.relabel_nodes(G, {n: f"{n[0]}:{n[1]}" for n in G}), out / "megamine_evidence_graph.graphml")
-    with pd.ExcelWriter(out / "b7_kg_results.xlsx") as xw:
+    with pd.ExcelWriter(out / "b5_kg_results.xlsx") as xw:
         pd.DataFrame([{"nodes": G.number_of_nodes(), "edges": G.number_of_edges(), **{f"{k}_nodes": v for k, v in kinds.items()},
                        "gene_drug_edges": len(gd), "resistance_edges": len(res_e), "contradiction_edges": len(con_e),
                        "communities": len(comms), "papers": d.pmid.nunique()}]).to_excel(xw, sheet_name="summary", index=False)
@@ -473,7 +473,7 @@ def main():
                   "| Method | AUROC | Average precision |", "|---|---|---|"]
         for r in lp2[0].itertuples():
             lines.append(f"| {r.method} | {r.AUROC:.3f} ({r.AUROC_lo:.3f}–{r.AUROC_hi:.3f}) | {r.avg_precision:.3f} |")
-    write_summary(str(out / "SUMMARY.md"), "B7 — Knowledge graph & temporal link prediction", lines)
+    write_summary(str(out / "SUMMARY.md"), "B5 — Knowledge graph & temporal link prediction", lines)
     print(f"   🖼  {out / 'Fig6_knowledge_graph.png'}")
 
 

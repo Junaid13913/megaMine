@@ -20,6 +20,13 @@ import numpy as np
 import pandas as pd
 
 RNG_SEED = 20261201
+
+
+def run_file(run, name: str) -> Path:
+    """File in a corpus-run folder; falls back to the earlier name (b6_*) used before renumbering."""
+    p = Path(run) / name
+    old = Path(run) / name.replace("b4_", "b6_", 1)
+    return p if p.exists() or not old.exists() else old
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 
 
@@ -80,7 +87,7 @@ def run_megamine(query: str, years: str, out_prefix: str, max_records: int,
 def load_rows(path: Optional[Path]) -> pd.DataFrame:
     if path is None or not Path(path).exists():
         return pd.DataFrame()
-    if str(path).endswith((".csv", ".csv.gz")):          # e.g. the B6 big-run evidence base
+    if str(path).endswith((".csv", ".csv.gz")):          # e.g. the B4 big-run evidence base
         return pd.read_csv(path, low_memory=False)
     try:
         return pd.read_excel(path, sheet_name="Rows")
@@ -211,7 +218,7 @@ def bootstrap_prf(gold: Sequence[bool], pred: Sequence[bool], n_boot: int = 2000
 
 
 def weighted_prf(gold, pred, w, n_boot=2000, seed=RNG_SEED) -> dict:
-    """Weighted precision/recall/F1 with bootstrap 95% CIs (used by B9)."""
+    """Weighted precision/recall/F1 with bootstrap 95% CIs (used by B7)."""
     g, p, w = np.asarray(gold, bool), np.asarray(pred, bool), np.asarray(w, float)
 
     def calc(idx):

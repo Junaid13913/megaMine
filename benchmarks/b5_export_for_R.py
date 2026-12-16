@@ -1,14 +1,14 @@
 """
 Export the data behind the knowledge-graph figure (new Figure 4) so R can draw it.
 
-It uses the SAME functions and settings as b7_knowledge_graph.py (same graph, same
+It uses the SAME functions and settings as b5_knowledge_graph.py (same graph, same
 network layout, same link-prediction runs), and only writes the numbers to Excel.
 No new analysis is done here.
 
-Run from the megaMine folder (takes about as long as the original B7 run):
+Run from the megaMine folder (takes about as long as the original B5 run):
 
-    PYTHONHASHSEED=0 python benchmarks/b7_export_for_R.py \
-        --reports benchmark_results/b6_big_run/b6_evidence_clean.csv.gz
+    PYTHONHASHSEED=0 python benchmarks/b5_export_for_R.py \
+        --reports benchmark_results/b4_big_run/b4_evidence_clean.csv.gz
 
 Output: figures/Fig4_knowledge_graph_source_data.xlsx with sheets
     Fig4a_nodes      genes and drugs in the network panel, with x/y position
@@ -30,11 +30,11 @@ import networkx as nx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RNG_SEED, load_rows
-from b7_knowledge_graph import build_graph, gene_drug_edges, link_prediction, tidy
+from b5_knowledge_graph import build_graph, gene_drug_edges, link_prediction, tidy
 
 
 def network_layout(G, top_n):
-    """Same selection and layout as panel a in b7_knowledge_graph.py."""
+    """Same selection and layout as panel a in b5_knowledge_graph.py."""
     E = sorted(gene_drug_edges(G), key=lambda e: -e[2]["papers"])[:top_n]
     H = nx.Graph(); H.add_edges_from((u, v, a) for u, v, a in E)
     H = H.subgraph(set().union(*[c for c in nx.connected_components(H) if len(c) >= 3])).copy()
@@ -108,7 +108,7 @@ def main():
                         "all_papers": alln[rd.index].values})
     res["percent"] = (100 * res.resistance_papers / res.all_papers).round(1)
 
-    # d, e. temporal link prediction (same two runs as B7)
+    # d, e. temporal link prediction (same two runs as B5)
     lp = link_prediction(d, a.split_year, a.window, a.neg_ratio, "random")
     lp2 = link_prediction(d, a.split_year, a.window, a.neg_ratio, "degree")
     roc = []

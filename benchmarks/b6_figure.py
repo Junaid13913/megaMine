@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figure 8 — patient-level drug ranking (B8 v1 → B8 v2 knowledge base).
+"""Figure 8 — patient-level drug ranking (B6 per-query → B6 knowledge base knowledge base).
 
 Reads the two per-patient result workbooks and draws:
   a  hit@k curve (k = 1–10): share of patients whose first CIViC-supported drug is within the top k
@@ -8,9 +8,9 @@ Reads the two per-patient result workbooks and draws:
   d  patients with an empty drug list, v1 vs v2
 
 Usage:
-  python benchmarks/b8_figure.py \
-      --v1 benchmark_results/b8_patient/b8_patient_results.xlsx \
-      --v2 benchmark_results/b8v2/b8v2_results.xlsx \
+  python benchmarks/b6_figure.py \
+      --v1 benchmark_results/b6_patient/b6_patient_results.xlsx \
+      --v2 benchmark_results/b6_kb/b6_kb_results.xlsx \
       --out figures [--patients test] [--level gene]
 """
 from __future__ import annotations

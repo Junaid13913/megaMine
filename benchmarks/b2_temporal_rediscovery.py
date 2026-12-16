@@ -93,7 +93,7 @@ def main():
     ap.add_argument("--after", type=int, default=6, help="years after the documented year")
     ap.add_argument("--min-papers", type=int, default=2)
     ap.add_argument("--events", nargs="*", help="subset of event ids to run")
-    ap.add_argument("--evidence", help="use an existing evidence base (e.g. B6 b6_evidence_clean.csv.gz) instead of "
+    ap.add_argument("--evidence", help="use an existing evidence base (e.g. B4 b4_evidence_clean.csv.gz) instead of "
                                         "running a new PubMed search per event: rows are selected by the event's genes "
                                         "and drugs, and every year of the corpus is used (no per-year cap)")
     a = ap.parse_args()
